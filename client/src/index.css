@@ -1,0 +1,160 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+/* Self-hosted variable fonts (font-display: swap). The display/body family is named in --font-grotesk below. */
+@import '@fontsource-variable/schibsted-grotesk/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Haven design tokens.
+ * --brand is the ONE accent colour (sage). Swap it here and everything follows:
+ * the primary button, focus rings, untagged markers, active states and key numbers.
+ * shadcn's own tokens are mapped onto this palette below, so components are not
+ * restyled one by one.
+ */
+:root {
+  --brand: #536f41;
+  --brand-foreground: #f4f0e6;
+
+  --background: #f4f0e6;
+  --foreground: #1b2233;
+  --muted: #ebe5d7;
+  --muted-foreground: #5d6475;
+  --hairline: #d9d2c2;
+  --neutral-dot: #9aa0ad;
+  --danger: #a33b2a;
+
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: #f8f5ed;
+  --popover-foreground: var(--foreground);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  /* shadcn uses "accent" for hover surfaces, not for the brand accent */
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--danger);
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: var(--brand);
+  --radius: 0.5rem;
+}
+
+.dark {
+  --brand: #9db48a;
+  --brand-foreground: #12110f;
+
+  --background: #12110f;
+  --foreground: #ede8dd;
+  --muted: #1d1b18;
+  --muted-foreground: #9b9588;
+  --hairline: #2c2925;
+  --neutral-dot: #6b665d;
+  --danger: #e07a62;
+
+  --popover: #191714;
+}
+
+@theme {
+  /* The ONE place the display/body family is named. Swap it here (and the import above). */
+  --font-grotesk:
+    'Schibsted Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-sans: var(--font-grotesk);
+  --font-display: var(--font-grotesk);
+  --font-mono:
+    'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-hairline: var(--hairline);
+  --color-neutral-dot: var(--neutral-dot);
+  --color-danger: var(--danger);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-weight: 400;
+    letter-spacing: normal;
+    line-height: 1.55;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 35%, transparent);
+  }
+}
+
+@layer utilities {
+  /* Display type: the big monthly total. Tight, heavy, proportional lining numerals. */
+  .type-display {
+    @apply font-display font-semibold;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+    font-variant-numeric: lining-nums proportional-nums;
+  }
+  /* Page headings (h1). */
+  .type-heading {
+    @apply font-display font-semibold;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+  }
+  /* Smaller headings, such as empty-state titles. */
+  .type-subheading {
+    @apply font-display font-semibold;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
+  }
+  /* Small tracked-out mono label, used for section numbers and chrome. */
+  .label-mono {
+    @apply text-muted-foreground font-mono text-[11px] tracking-[0.14em] lowercase;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,95 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GoogleAccountStatus {
+  ACTIVE
+  NEEDS_RECONNECT
+}
+
+enum Direction {
+  DEBIT
+  CREDIT
+}
+
+enum TaggedBy {
+  USER
+  RULE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  googleAccount  GoogleAccount?
+  transactions   Transaction[]
+  vendorRules    VendorRule[]
+  unparsedEmails UnparsedEmail[]
+}
+
+model GoogleAccount {
+  userId          String              @id
+  googleEmail     String
+  refreshTokenEnc String
+  status          GoogleAccountStatus @default(ACTIVE)
+  lastSyncAt      DateTime?
+  createdAt       DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Transaction {
+  id             String    @id @default(cuid())
+  userId         String
+  gmailMessageId String
+  upiRef         String?
+  direction      Direction
+  amount         Decimal   @db.Decimal(12, 2)
+  accountLast4   String
+  vpa            String
+  merchant       String
+  merchantKey    String
+  txnDate        DateTime  @db.Date
+  receivedAt     DateTime
+  category       String?
+  taggedBy       TaggedBy?
+  createdAt      DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gmailMessageId])
+  @@unique([userId, upiRef])
+  @@index([userId, txnDate])
+  @@index([userId, merchantKey])
+}
+
+model VendorRule {
+  userId      String
+  merchantKey String
+  category    String
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, merchantKey])
+}
+
+model UnparsedEmail {
+  userId         String
+  gmailMessageId String
+  subject        String
+  bodyText       String
+  seenAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gmailMessageId])
+}

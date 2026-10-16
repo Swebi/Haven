@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+api/src/generated/
+client/node_modules/.tmp/

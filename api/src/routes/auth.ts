@@ -1,0 +1,75 @@
+import bcrypt from 'bcrypt';
+import { Router, type Response } from 'express';
+import { z } from 'zod';
+import { isProduction } from '../env.js';
+import { HttpError } from '../lib/errors.js';
+import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_MS, signAuthToken } from '../lib/jwt.js';
+import { prisma } from '../lib/prisma.js';
+import { currentUser, requireAuth } from '../middleware/auth.js';
+
+const BCRYPT_ROUNDS = 12;
+// Compared against when the email is unknown, so login timing does not reveal which emails exist.
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', BCRYPT_ROUNDS);
+
+const credentials = z.object({
+  email: z.email('Enter a valid email address.').trim().toLowerCase().max(254),
+  password: z.string().min(1, 'Enter your password.').max(200),
+});
+
+const registration = credentials.extend({
+  password: z.string().min(8, 'Use at least 8 characters for your password.').max(200),
+});
+
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: isProduction,
+  path: '/',
+} as const;
+
+function setSession(res: Response, userId: string): void {
+  res.cookie(AUTH_COOKIE, signAuthToken(userId), {
+    ...cookieOptions,
+    maxAge: AUTH_COOKIE_MAX_AGE_MS,
+  });
+}
+
+export const authRouter = Router();
+
+authRouter.post('/register', async (req, res) => {
+  const { email, password } = registration.parse(req.body);
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing)
+    throw new HttpError(
+      409,
+      'An account with this email already exists. Sign in instead.',
+      'email_taken',
+    );
+
+  const user = await prisma.user.create({
+    data: { email, passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS) },
+    select: { id: true, email: true },
+  });
+  setSession(res, user.id);
+  res.status(201).json({ user });
+});
+
+authRouter.post('/login', async (req, res) => {
+  const { email, password } = credentials.parse(req.body);
+  const user = await prisma.user.findUnique({ where: { email } });
+  const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok)
+    throw new HttpError(401, 'That email and password do not match.', 'invalid_credentials');
+
+  setSession(res, user.id);
+  res.json({ user: { id: user.id, email: user.email } });
+});
+
+authRouter.post('/logout', (_req, res) => {
+  res.clearCookie(AUTH_COOKIE, cookieOptions);
+  res.status(204).end();
+});
+
+authRouter.get('/me', requireAuth, (req, res) => {
+  res.json({ user: currentUser(req) });
+});

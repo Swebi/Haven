@@ -21,8 +21,11 @@ import { Contactless, EmbossedMark, EmvChip, LineArt } from './CardArt';
 import { SelectionRing } from './SelectionRing';
 
 const BULLETS = String.fromCharCode(0x2022).repeat(4);
-/** Smooths the pointer for the parallax layers. */
-const POINTER_SPRING = { stiffness: 220, damping: 22 };
+/** Smooths the pointer for the parallax layers: soft, so the shift eases rather than snaps. */
+const POINTER_SPRING = { stiffness: 120, damping: 26 };
+/** Most the line art and the embossed mark move under the pointer, in px. Kept marginal. */
+const ART_SHIFT = 1;
+const MARK_SHIFT = 2;
 const FLIP_SPRING = { type: 'spring', stiffness: 260, damping: 30 } as const;
 
 /**
@@ -66,10 +69,10 @@ export function CardFace({
   const py = useMotionValue(0.5);
   const sx = useSpring(px, POINTER_SPRING);
   const sy = useSpring(py, POINTER_SPRING);
-  const artX = useTransform(sx, [0, 1], [-3, 3]);
-  const artY = useTransform(sy, [0, 1], [-3, 3]);
-  const markX = useTransform(sx, [0, 1], [-7, 7]);
-  const markY = useTransform(sy, [0, 1], [-7, 7]);
+  const artX = useTransform(sx, [0, 1], [-ART_SHIFT, ART_SHIFT]);
+  const artY = useTransform(sy, [0, 1], [-ART_SHIFT, ART_SHIFT]);
+  const markX = useTransform(sx, [0, 1], [-MARK_SHIFT, MARK_SHIFT]);
+  const markY = useTransform(sy, [0, 1], [-MARK_SHIFT, MARK_SHIFT]);
   const hx = useTransform(px, (v) => v * 100);
   const hy = useTransform(py, (v) => v * 100);
   // The only highlight allowed anywhere: at most 7% cream, only while hovering.

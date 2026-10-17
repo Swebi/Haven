@@ -1,5 +1,11 @@
 import { env } from './env.js';
 import { createApp } from './app.js';
+import { seedSystemCategories } from './services/seed-categories.js';
+
+const seeded = await seedSystemCategories();
+console.log(
+  `Categories synced: ${seeded.created} created, ${seeded.updated} updated, ${seeded.archived} archived.`,
+);
 
 const app = createApp();
 app.listen(env.PORT, () => {

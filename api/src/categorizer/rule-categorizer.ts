@@ -6,8 +6,8 @@ export const ruleCategorizer: Categorizer = {
     if (keys.length === 0) return new Map();
     const rules = await db.vendorRule.findMany({
       where: { userId, merchantKey: { in: keys } },
-      select: { merchantKey: true, category: true },
+      select: { merchantKey: true, categoryId: true },
     });
-    return new Map(rules.map((r) => [r.merchantKey, r.category]));
+    return new Map(rules.map((r) => [r.merchantKey, r.categoryId]));
   },
 };

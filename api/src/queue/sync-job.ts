@@ -11,9 +11,10 @@ import {
 import { parseMoney } from '../lib/money.js';
 import { monthRange } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
+import { compatibleDirections } from '../services/tagging.js';
 import { GMAIL_SENDER_QUERY, collapseWhitespace, htmlToText, parseText } from '../parsers/index.js';
 import type { ParsedTransaction } from '../parsers/index.js';
-import type { SyncResult, SyncUserData } from './sync-queue.js';
+import type { SyncProgress, SyncResult, SyncUserData } from './sync-queue.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FETCH_BATCH = 10;
@@ -131,11 +132,25 @@ async function storeBatch(
       })),
       prisma,
     );
+    // A vendor rule only applies when its category allows this direction, so a refund from a
+    // vendor you tagged as an expense does not land in that expense category.
+    const ruleCategories = await prisma.category.findMany({
+      where: { id: { in: [...new Set(categories.values())] } },
+      select: { id: true, directions: true },
+    });
+    const directionsById = new Map(ruleCategories.map((c) => [c.id, c.directions]));
     // skipDuplicates -> INSERT ... ON CONFLICT DO NOTHING, on both (userId, gmailMessageId)
     // and (userId, upiRef), so a re-sent alert for the same UPI payment is ignored.
     const result = await prisma.transaction.createMany({
       data: parsed.map(({ email, txn }) => {
-        const category = categories.get(txn.merchantKey) ?? null;
+        const ruleCategoryId = categories.get(txn.merchantKey);
+        const ruleDirections = ruleCategoryId ? directionsById.get(ruleCategoryId) : undefined;
+        const categoryId =
+          ruleCategoryId &&
+          ruleDirections &&
+          compatibleDirections(txn.direction).includes(ruleDirections)
+            ? ruleCategoryId
+            : null;
         return {
           userId,
           gmailMessageId: email.id,
@@ -148,8 +163,8 @@ async function storeBatch(
           merchantKey: txn.merchantKey,
           txnDate: new Date(`${txn.txnDate}T00:00:00Z`),
           receivedAt: email.receivedAt,
-          category,
-          taggedBy: category ? ('RULE' as const) : null,
+          categoryId,
+          taggedBy: categoryId ? ('RULE' as const) : null,
         };
       }),
       skipDuplicates: true,
@@ -174,6 +189,8 @@ async function storeBatch(
   return { stored, duplicates: parsed.length - stored, unparsed: unparsedCount };
 }
 
+const report = (job: Job<SyncUserData>, progress: SyncProgress) => job.updateProgress(progress);
+
 export async function runUserSync(job: Job<SyncUserData>): Promise<SyncResult> {
   const { userId, month } = job.data;
   const startedAt = new Date();
@@ -194,11 +211,12 @@ export async function runUserSync(job: Job<SyncUserData>): Promise<SyncResult> {
   const gmail = google.gmail({ version: 'v1', auth });
 
   try {
+    await report(job, { phase: 'listing', found: 0, processed: 0 });
     const ids = await listMessageIds(gmail, buildQuery(account.lastSyncAt, month));
     const known = await knownMessageIds(userId, ids);
     const fresh = ids.filter((id) => !known.has(id));
     const result: SyncResult = { stored: 0, unparsed: 0, skipped: ids.length - fresh.length };
-    await job.updateProgress(fresh.length === 0 ? 100 : 5);
+    await report(job, { phase: 'reading', found: fresh.length, processed: 0 });
 
     for (let i = 0; i < fresh.length; i += FETCH_BATCH) {
       const emails = await Promise.all(
@@ -215,9 +233,11 @@ export async function runUserSync(job: Job<SyncUserData>): Promise<SyncResult> {
       result.stored += batch.stored;
       result.unparsed += batch.unparsed;
       result.skipped += batch.duplicates + (unparsed.length - batch.unparsed);
-      await job.updateProgress(
-        Math.min(99, 5 + Math.round(((i + emails.length) / fresh.length) * 94)),
-      );
+      await report(job, {
+        phase: 'reading',
+        found: fresh.length,
+        processed: Math.min(fresh.length, i + emails.length),
+      });
     }
 
     // A single-month rescan does not move the incremental cursor, so it cannot hide
@@ -225,7 +245,6 @@ export async function runUserSync(job: Job<SyncUserData>): Promise<SyncResult> {
     if (!month) {
       await prisma.googleAccount.update({ where: { userId }, data: { lastSyncAt: startedAt } });
     }
-    await job.updateProgress(100);
     return result;
   } catch (err) {
     if (isInvalidGrant(err) || isMissingScope(err)) {

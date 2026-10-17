@@ -9,6 +9,7 @@ import {
   enqueueUserSync,
   syncJobId,
   syncQueue,
+  type SyncProgress,
   type SyncResult,
   type SyncUserData,
 } from '../queue/sync-queue.js';
@@ -31,12 +32,20 @@ function toPublicState(state: string): PublicState {
   }
 }
 
+/** Older jobs stored a bare percentage; anything that is not the progress object reads as none. */
+function toProgress(raw: Job['progress']): SyncProgress | null {
+  if (typeof raw !== 'object') return null;
+  const { phase, found, processed } = raw as Partial<SyncProgress>;
+  if ((phase !== 'listing' && phase !== 'reading') || typeof found !== 'number') return null;
+  return { phase, found, processed: typeof processed === 'number' ? processed : 0 };
+}
+
 async function describe(job: Job | undefined) {
   if (!job) {
     return {
       state: 'idle' as const,
       month: null,
-      progress: 0,
+      progress: null,
       result: null,
       error: null,
       finishedAt: null,
@@ -47,7 +56,7 @@ async function describe(job: Job | undefined) {
   return {
     state,
     month: data.month,
-    progress: typeof job.progress === 'number' ? job.progress : 0,
+    progress: toProgress(job.progress),
     result: state === 'completed' ? (job.returnvalue as SyncResult) : null,
     error: state === 'failed' ? job.failedReason : null,
     finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,

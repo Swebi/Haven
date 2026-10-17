@@ -20,3 +20,11 @@ export function normalizeAmount(raw: string): string | null {
   const value = `${BigInt(intPart).toString()}.${fracPart.padEnd(2, '0')}`;
   return /[1-9]/.test(value) ? value : null;
 }
+
+const MONTH_ABBREVIATIONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** dd, month name ("SEP", "Sep", "September") and yyyy -> YYYY-MM-DD. Null for unknown names or impossible dates. */
+export function parseDmyMonthName(day: string, monthName: string, year: string): string | null {
+  const index = MONTH_ABBREVIATIONS.indexOf(monthName.slice(0, 3).toLowerCase());
+  return index < 0 ? null : parseDmy(day, String(index + 1), year);
+}

@@ -31,11 +31,11 @@ export function formatMonth(month: string): string {
   });
 }
 
-/** "2026-10" -> "oct 2026" for compact mono chrome. */
+/** "2026-10" -> "Oct 2026" for compact mono chrome. */
 export function formatMonthShort(month: string): string {
-  return monthDate(month)
-    .toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-    .toLowerCase();
+  const name = monthDate(month).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  // Three letters always: en-GB writes September as "Sept".
+  return `${name.slice(0, 3)} ${month.slice(0, 4)}`;
 }
 
 /** "2026-10-14" -> "14 Oct" */
@@ -47,19 +47,45 @@ export function formatDay(date: string): string {
   });
 }
 
-/** YYYY-MM for the browser's current month. */
+/** Haven's calendar: the alerts are Indian, so "this month" is the month in India. */
+const TIME_ZONE = 'Asia/Kolkata';
+
+/** YYYY-MM for the current month in Asia/Kolkata (the same clock the API uses). */
 export function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  return `${y}-${m}`;
+}
+
+/** "2026-01" shifted by -1 -> "2025-12". */
+export function shiftMonth(month: string, delta: number): string {
+  const d = monthDate(month);
+  d.setUTCMonth(d.getUTCMonth() + delta);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function isMonth(value: string | null): value is string {
+  return value !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+/** "2026-07" -> "jul" for chart ticks and quiet captions. */
+export function formatMonthAbbr(month: string): string {
+  // Three letters always: en-GB writes September as "Sept".
+  return monthDate(month)
+    .toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
+    .slice(0, 3)
+    .toLowerCase();
 }
 
 /** The current month and the n-1 months before it, newest first. */
 export function recentMonths(n: number): string[] {
-  const now = new Date();
-  return Array.from({ length: n }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const now = currentMonth();
+  return Array.from({ length: n }, (_, i) => shiftMonth(now, -i));
 }
 
 export function relativeTime(iso: string, now: number): string {

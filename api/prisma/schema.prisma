@@ -23,6 +23,18 @@ enum TaggedBy {
   RULE
 }
 
+enum CategoryKind {
+  EXPENSE
+  MOVEMENT
+  INCOME
+}
+
+enum CategoryDirection {
+  DEBIT
+  CREDIT
+  BOTH
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -33,6 +45,47 @@ model User {
   transactions   Transaction[]
   vendorRules    VendorRule[]
   unparsedEmails UnparsedEmail[]
+  categories     Category[]
+}
+
+/// Two levels at most: a group (parentId null) and its subcategories. userId null = system category.
+model Category {
+  id          String            @id @default(cuid())
+  userId      String?
+  parentId    String?
+  slug        String
+  name        String
+  description String            @default("")
+  icon        String
+  keywords    String[]
+  kind        CategoryKind
+  directions  CategoryDirection
+  sortOrder   Int               @default(0)
+  isSystem    Boolean           @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Category?     @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]    @relation("CategoryTree")
+  transactions Transaction[]
+  vendorRules  VendorRule[]
+
+  // Postgres treats NULLs as distinct, so system slugs get a partial unique index in the
+  // migration: CREATE UNIQUE INDEX "Category_slug_system_key" ON "Category"("slug") WHERE "userId" IS NULL.
+  @@unique([userId, slug])
+  @@index([parentId])
+}
+
+/// Audit trail of the free-text to Category migration. Read-only after the migration.
+model CategoryMigrationLog {
+  id         String  @id @default(cuid())
+  userId     String
+  legacyName String
+  categoryId String
+  matched    Boolean
+  txnCount   Int
+  ruleCount  Int
 }
 
 model GoogleAccount {
@@ -59,25 +112,29 @@ model Transaction {
   merchantKey    String
   txnDate        DateTime  @db.Date
   receivedAt     DateTime
-  category       String?
+  categoryId     String?
+  note           String?
   taggedBy       TaggedBy?
   createdAt      DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
   @@unique([userId, gmailMessageId])
   @@unique([userId, upiRef])
   @@index([userId, txnDate])
   @@index([userId, merchantKey])
+  @@index([userId, categoryId])
 }
 
 model VendorRule {
   userId      String
   merchantKey String
-  category    String
+  categoryId  String
   updatedAt   DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@id([userId, merchantKey])
 }

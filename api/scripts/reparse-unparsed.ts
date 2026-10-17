@@ -1,0 +1,74 @@
+import 'dotenv/config';
+import { categorizer } from '../src/categorizer/index.js';
+import { parseMoney } from '../src/lib/money.js';
+import { prisma } from '../src/lib/prisma.js';
+import { parseText } from '../src/parsers/index.js';
+import { compatibleDirections } from '../src/services/tagging.js';
+
+/**
+ * Runs the current parsers over the stored UnparsedEmail rows. Rows that now parse become
+ * transactions and are removed from UnparsedEmail. Run it after adding or fixing a parser,
+ * because a sync skips message ids it has already recorded as unparsed.
+ */
+async function main(): Promise<void> {
+  const rows = await prisma.unparsedEmail.findMany();
+  let imported = 0;
+  let duplicates = 0;
+  let stillUnparsed = 0;
+
+  for (const row of rows) {
+    const match = parseText(row.bodyText);
+    if (!match) {
+      stillUnparsed += 1;
+      continue;
+    }
+    const txn = match.transaction;
+    const rule = (await categorizer.categorize(row.userId, [txn], prisma)).get(txn.merchantKey);
+    const category = rule
+      ? await prisma.category.findUnique({ where: { id: rule }, select: { directions: true } })
+      : null;
+    const categoryId =
+      rule && category && compatibleDirections(txn.direction).includes(category.directions)
+        ? rule
+        : null;
+
+    const result = await prisma.transaction.createMany({
+      data: [
+        {
+          userId: row.userId,
+          gmailMessageId: row.gmailMessageId,
+          upiRef: txn.upiRef,
+          direction: txn.direction,
+          amount: parseMoney(txn.amount),
+          accountLast4: txn.accountLast4,
+          vpa: txn.vpa,
+          merchant: txn.merchant,
+          merchantKey: txn.merchantKey,
+          txnDate: new Date(`${txn.txnDate}T00:00:00Z`),
+          receivedAt: row.seenAt,
+          categoryId,
+          taggedBy: categoryId ? 'RULE' : null,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    if (result.count > 0) imported += 1;
+    else duplicates += 1;
+    await prisma.unparsedEmail.delete({
+      where: {
+        userId_gmailMessageId: { userId: row.userId, gmailMessageId: row.gmailMessageId },
+      },
+    });
+  }
+
+  console.log(
+    `imported ${imported}, already present ${duplicates}, still unparsed ${stillUnparsed}`,
+  );
+}
+
+main()
+  .catch((err: unknown) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => void prisma.$disconnect());

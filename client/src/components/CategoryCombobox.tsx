@@ -1,69 +1,101 @@
-import { forwardRef, useRef, useState, type KeyboardEvent } from 'react';
+import { forwardRef, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { Transaction } from '@/lib/types';
+import {
+  hasExactName,
+  searchCategories,
+  toRef,
+  type Catalog,
+  type FlatCategory,
+} from '@/lib/categories';
+import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Dot } from './Dot';
+import { CategoryIcon } from './icons/CategoryIcon';
+import { CreateCategoryForm, type NewCategoryInput } from './CreateCategoryForm';
 
 interface Props {
   transaction: Transaction;
-  categories: string[];
-  onSave: (category: string) => void;
+  /** Already limited to categories that fit this payment's direction. */
+  catalog: Catalog;
+  suggestion: FlatCategory | null;
+  /** null clears the payment's category. */
+  onSave: (category: CategoryRef | null) => void;
+  /** Open the full sheet, carrying whatever was typed. */
+  onBrowse: (query: string) => void;
+  onCreateCategory: (input: NewCategoryInput) => Promise<CategoryNode>;
   /** Move focus to the previous/next row's category cell. */
   onNavigate: (direction: -1 | 1) => void;
 }
 
 const CLEAR = '__clear__';
-const CREATE_PREFIX = 'create:';
+const BROWSE = '__browse__';
+const CREATE = '__create__';
+const MAX_RESULTS = 40;
 
-/** Existing categories outrank "create", so typing "sho" picks "Shopping" on Enter. */
-function rankCategories(value: string, search: string, keywords?: string[]): number {
-  if (value.startsWith(CREATE_PREFIX)) return 0.01;
-  const q = search.trim().toLowerCase();
-  if (!q) return 1;
-  const haystack = [value, ...(keywords ?? [])].map((v) => v.toLowerCase());
-  if (haystack.some((v) => v.startsWith(q))) return 1;
-  if (haystack.some((v) => v.includes(q))) return 0.5;
-  return 0;
+/** "Food & Drinks › Tea & Coffee": the group is quiet, the name is not. */
+export function CategoryPath({ flat, className }: { flat: FlatCategory; className?: string }) {
+  return (
+    <span className={cn('min-w-0 truncate', className)}>
+      {flat.group && <span className="text-muted-foreground">{flat.group.name} › </span>}
+      {flat.node.name}
+    </span>
+  );
 }
 
 /**
- * The category cell. Focus it and start typing (or press Enter) to open; Enter saves
- * the highlighted suggestion, or creates the typed category.
+ * The category cell. Focus it and start typing (or press Enter) to open; Enter saves the
+ * highlighted result. "browse all categories" opens the full sheet; a "create" row opens the
+ * mini-form when nothing matches exactly.
  */
 export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function CategoryCombobox(
-  { transaction, categories, onSave, onNavigate },
+  { transaction, catalog, suggestion, onSave, onBrowse, onCreateCategory, onNavigate },
   ref,
 ) {
   const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   // Set when a save moves focus to the next row, so the popover does not pull it back.
   const handingOffFocus = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const trimmed = query.trim().replace(/\s+/g, ' ');
-  const exact = categories.some((c) => c.toLowerCase() === trimmed.toLowerCase());
+  const current = transaction.category;
+
+  const results = useMemo(
+    () => searchCategories(catalog.flat, trimmed).slice(0, MAX_RESULTS),
+    [catalog.flat, trimmed],
+  );
+  const recent = useMemo(
+    () =>
+      catalog.recent
+        .map((id) => catalog.byId.get(id))
+        .filter((f): f is FlatCategory => f !== undefined && f.node.id !== suggestion?.node.id),
+    [catalog, suggestion],
+  );
+  const canCreate = trimmed !== '' && !hasExactName(catalog.flat, trimmed);
 
   function openWith(initial: string) {
     setQuery(initial);
+    setCreating(false);
     setOpen(true);
   }
 
-  function select(value: string) {
-    handingOffFocus.current = true;
+  function close() {
     setOpen(false);
+    setCreating(false);
     setQuery('');
-    if (value === CLEAR) {
-      onSave('');
-      return;
-    }
-    if (value !== transaction.category) onSave(value);
+  }
+
+  function pick(flat: FlatCategory) {
+    handingOffFocus.current = true;
+    close();
+    if (flat.node.id !== current?.id) onSave(toRef(flat));
     else onNavigate(1);
   }
 
@@ -77,18 +109,20 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
     } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ') {
       // Typing on a focused cell opens the picker with that character already entered.
       e.preventDefault();
-      openWith(e.key);
+      // Fast typists can land a second key on the cell before focus reaches the input.
+      if (open) setQuery((q) => q + e.key);
+      else openWith(e.key);
     }
   }
 
-  const tagged = transaction.category !== null;
+  const tagged = current !== null;
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery('');
+        if (next) setOpen(true);
+        else close();
       }}
     >
       <PopoverTrigger asChild>
@@ -98,7 +132,7 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
           onKeyDown={onTriggerKeyDown}
           aria-label={
             tagged
-              ? `Category for ${transaction.merchant}: ${transaction.category ?? ''}. Press Enter to change.`
+              ? `Category for ${transaction.merchant}: ${current.group ? `${current.group.name}, ` : ''}${current.name}. Press Enter to change.`
               : `${transaction.merchant} is untagged. Press Enter or start typing to tag it.`
           }
           className={cn(
@@ -106,11 +140,21 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
             'hover:bg-muted focus-visible:ring-ring/50 data-[state=open]:bg-muted focus-visible:ring-[3px]',
           )}
         >
-          <Dot tone={tagged ? 'neutral' : 'accent'} />
           {tagged ? (
-            <span className="min-w-0 truncate">{transaction.category}</span>
+            <>
+              <CategoryIcon icon={current.icon} size={15} />
+              <span className="min-w-0 truncate font-mono text-xs">{current.name}</span>
+              {current.group && (
+                <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-[11px] lg:inline">
+                  {current.group.name}
+                </span>
+              )}
+            </>
           ) : (
-            <span className="text-muted-foreground font-mono text-xs">untagged</span>
+            <>
+              <Dot tone="accent" />
+              <span className="text-muted-foreground font-mono text-xs">untagged</span>
+            </>
           )}
           {transaction.taggedBy === 'RULE' && (
             <span
@@ -124,7 +168,10 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-64 p-0"
+        className={cn(
+          'max-h-(--radix-popover-content-available-height) overflow-y-auto p-0',
+          creating ? 'w-80' : 'w-80 sm:w-96',
+        )}
         onOpenAutoFocus={(e) => {
           // Radix would focus with the text selected, so the next keystroke would replace the
           // character that opened the picker. Put the caret at the end instead.
@@ -142,64 +189,153 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
           }
         }}
       >
-        <Command loop filter={rankCategories}>
-          <CommandInput
-            ref={inputRef}
-            value={query}
-            onValueChange={setQuery}
-            placeholder="type a category…"
-            aria-label={`Category for ${transaction.merchant}`}
+        {creating ? (
+          <CreateCategoryForm
+            className="p-3"
+            catalog={catalog}
+            initialName={trimmed}
+            onCreate={onCreateCategory}
+            onCreated={(node) => {
+              handingOffFocus.current = true;
+              const parent = node.parentId ? catalog.byId.get(node.parentId)?.node : undefined;
+              close();
+              onSave({
+                id: node.id,
+                name: node.name,
+                icon: node.icon,
+                group: parent ? { id: parent.id, name: parent.name, icon: parent.icon } : null,
+              });
+            }}
+            onCancel={() => {
+              setCreating(false);
+            }}
           />
-          <CommandList>
-            <CommandEmpty className="text-muted-foreground px-3 py-4 font-mono text-xs">
-              type a name, then press enter to create it
-            </CommandEmpty>
-            {categories.length > 0 && (
-              <CommandGroup heading="categories">
-                {categories.map((c) => (
-                  <CommandItem
-                    key={c}
-                    value={c}
+        ) : (
+          <Command loop shouldFilter={false}>
+            <CommandInput
+              ref={inputRef}
+              value={query}
+              onValueChange={setQuery}
+              placeholder="type a category…"
+              aria-label={`Category for ${transaction.merchant}`}
+            />
+            <CommandList>
+              {trimmed === '' && suggestion && suggestion.node.id !== current?.id && (
+                <CommandGroup heading="suggested">
+                  <ResultItem
+                    value={`suggest:${suggestion.node.id}`}
+                    flat={suggestion}
                     onSelect={() => {
-                      select(c);
+                      pick(suggestion);
                     }}
+                  />
+                </CommandGroup>
+              )}
+              {trimmed === '' && recent.length > 0 && (
+                <CommandGroup heading="recent">
+                  {recent.map((f) => (
+                    <ResultItem
+                      key={f.node.id}
+                      value={`recent:${f.node.id}`}
+                      flat={f}
+                      onSelect={() => {
+                        pick(f);
+                      }}
+                    />
+                  ))}
+                </CommandGroup>
+              )}
+              {trimmed === '' ? (
+                <CommandGroup heading="categories">
+                  {catalog.tree.map((g) => (
+                    <ResultItem
+                      key={g.id}
+                      value={g.id}
+                      flat={catalog.byId.get(g.id) ?? { node: g, group: null, path: g.name }}
+                      onSelect={() => {
+                        pick(catalog.byId.get(g.id) ?? { node: g, group: null, path: g.name });
+                      }}
+                    />
+                  ))}
+                </CommandGroup>
+              ) : (
+                results.length > 0 && (
+                  <CommandGroup heading="categories">
+                    {results.map((f) => (
+                      <ResultItem
+                        key={f.node.id}
+                        value={f.node.id}
+                        flat={f}
+                        onSelect={() => {
+                          pick(f);
+                        }}
+                      />
+                    ))}
+                  </CommandGroup>
+                )
+              )}
+
+              {canCreate && (
+                <CommandGroup>
+                  <CommandItem
+                    value={CREATE}
+                    onSelect={() => {
+                      setCreating(true);
+                    }}
+                    className="font-mono text-xs"
                   >
-                    <Dot tone="neutral" />
-                    {c}
+                    create <span className="text-foreground">“{trimmed}”</span>
                   </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            {trimmed && !exact && (
+                </CommandGroup>
+              )}
               <CommandGroup>
                 <CommandItem
-                  value={`${CREATE_PREFIX}${trimmed}`}
+                  value={BROWSE}
                   onSelect={() => {
-                    select(trimmed);
-                  }}
-                  className="font-mono text-xs"
-                >
-                  create <span className="text-foreground">“{trimmed}”</span>
-                </CommandItem>
-              </CommandGroup>
-            )}
-            {tagged && (
-              <CommandGroup>
-                <CommandItem
-                  value={CLEAR}
-                  keywords={['clear', 'remove', 'untag']}
-                  onSelect={() => {
-                    select(CLEAR);
+                    handingOffFocus.current = true;
+                    const q = trimmed;
+                    close();
+                    onBrowse(q);
                   }}
                   className="text-muted-foreground font-mono text-xs"
                 >
-                  clear this payment's category
+                  browse all categories
                 </CommandItem>
+                {tagged && (
+                  <CommandItem
+                    value={CLEAR}
+                    onSelect={() => {
+                      handingOffFocus.current = true;
+                      close();
+                      onSave(null);
+                    }}
+                    className="text-muted-foreground font-mono text-xs"
+                  >
+                    clear this payment's category
+                  </CommandItem>
+                )}
               </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
+            </CommandList>
+          </Command>
+        )}
       </PopoverContent>
     </Popover>
   );
 });
+
+function ResultItem({
+  value,
+  flat,
+  onSelect,
+}: {
+  value: string;
+  flat: FlatCategory;
+  onSelect: () => void;
+}) {
+  return (
+    <CommandItem value={value} onSelect={onSelect}>
+      <CategoryIcon icon={flat.node.icon} size={16} />
+      <CategoryPath flat={flat} />
+    </CommandItem>
+  );
+}

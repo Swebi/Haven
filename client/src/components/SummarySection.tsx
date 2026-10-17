@@ -1,30 +1,45 @@
+import { ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useId, useState, type ReactNode } from 'react';
 import { formatAmount, formatMonth, plural } from '@/lib/format';
-import type { Summary } from '@/lib/types';
+import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
+import type { Summary, SummaryGroup } from '@/lib/types';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/utils';
+import { AmountCountUp } from './CountUp';
 import { Dot } from './Dot';
+import { CategoryIcon } from './icons/CategoryIcon';
 import { SectionLabel } from './SectionLabel';
+import { SummarySkeleton } from './Skeleton';
 
 interface Props {
+  /** The selected month. The numbers come from `summary.month`, which trails it while loading. */
   month: string;
   summary: Summary | null;
+  /** Right side of the section header: the month picker. */
+  aside: ReactNode;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
 }
 
-/** Bar widths are a visual ratio only, so converting to Number here is fine. */
+const ROW = 'grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_auto_2rem] items-center gap-4';
+
+/** Bar lengths are a visual ratio only (0 to 1), so converting to Number here is fine. */
 function share(amount: string, max: string): number {
   const m = Number(max);
-  return m > 0 ? Math.max(0.5, (Number(amount) / m) * 100) : 0;
+  return m > 0 ? Math.min(1, Math.max(0.005, Number(amount) / m)) : 0;
 }
 
-export function SummarySection({ month, summary, loading, error, onRetry }: Props) {
-  const untagged = summary?.categories.find((c) => c.category === null);
-  const largest = summary?.categories[0]?.amount ?? '0';
+export function SummarySection({ month, summary, aside, loading, error, onRetry }: Props) {
+  const [movementOpen, setMovementOpen] = useState(false);
+  const reduced = useReducedMotion();
+  const untagged = summary?.untagged;
+  const hasMovement = summary !== null && summary.movement.length > 0;
 
   return (
     <section aria-labelledby="summary-heading" className="space-y-8">
-      <SectionLabel index="01" id="summary-heading">
+      <SectionLabel index="02" id="summary-heading" aside={aside}>
         summary
       </SectionLabel>
 
@@ -34,73 +49,229 @@ export function SummarySection({ month, summary, loading, error, onRetry }: Prop
           onRetry={onRetry}
         />
       ) : !summary ? (
-        <div className="space-y-4" aria-busy="true">
-          <div className="bg-muted h-20 w-64 animate-pulse rounded-md" />
-          <div className="bg-muted h-3 w-48 animate-pulse rounded" />
-        </div>
+        <SummarySkeleton />
       ) : (
         <div
           className={cn(
-            'grid gap-10 transition-opacity md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16',
+            'grid gap-10 transition-opacity duration-200 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16',
             loading && 'opacity-60',
           )}
         >
           <div>
-            <p className="label-mono">spent in {formatMonth(month).toLowerCase()}</p>
-            <p className="mt-3 type-display text-[clamp(3.5rem,13vw,8rem)]">
-              <span className="text-muted-foreground">₹</span>
-              {formatAmount(summary.total)}
+            <p className="label-mono normal-case">spent in {formatMonth(summary.month)}</p>
+            <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[clamp(3rem,5.6vw,6.5rem)]">
+              <span className="text-currency">₹</span>
+              <AmountCountUp amount={summary.total} />
             </p>
             <p className="text-muted-foreground mt-4 font-mono text-xs">
               {plural(summary.count, 'payment')}
-              {untagged && (
+              {untagged && untagged.count > 0 && (
                 <>
                   {' · '}
                   <span className="text-brand">{untagged.count} untagged</span>
+                  {' · ₹'}
+                  {formatAmount(untagged.total)} of it untagged
                 </>
               )}
             </p>
+            {hasMovement && (
+              <button
+                type="button"
+                aria-expanded={movementOpen}
+                onClick={() => {
+                  setMovementOpen((o) => !o);
+                }}
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-2 flex items-center gap-1.5 rounded-sm font-mono text-xs transition-colors outline-none focus-visible:ring-[3px]"
+              >
+                ₹{formatAmount(summary.movedTotal)} moved: transfers, savings, investments
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    'size-3.5 transition-transform duration-200',
+                    movementOpen && 'rotate-180',
+                  )}
+                />
+              </button>
+            )}
           </div>
 
-          {summary.categories.length === 0 ? (
-            <p className="text-muted-foreground self-end text-sm">
-              No debits in {formatMonth(month)}. Pick another month, or rescan this one from the
-              sync menu.
-            </p>
-          ) : (
-            <ul className="self-end">
-              {summary.categories.map((c) => (
-                <li
-                  key={c.label}
-                  className="border-hairline grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-4 border-b py-2.5 last:border-b-0"
-                >
-                  <span className="flex min-w-0 items-center gap-2 text-sm">
-                    <Dot tone={c.category === null ? 'accent' : 'neutral'} />
-                    <span
-                      className={cn('truncate', c.category === null && 'text-muted-foreground')}
-                    >
-                      {c.label}
-                    </span>
-                  </span>
-                  <span className="bg-hairline h-px" aria-hidden="true">
-                    <span
-                      className={cn(
-                        'block h-px',
-                        c.category === null ? 'bg-brand' : 'bg-foreground',
-                      )}
-                      style={{ width: `${share(c.amount, largest)}%` }}
-                    />
-                  </span>
-                  <span className="text-right font-mono text-xs tabular-nums">
-                    {formatAmount(c.amount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={summary.month}
+              className="self-end"
+              initial={{ opacity: 0, y: reduced ? 0 : 6 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: { duration: DURATION.base, ease: EASE_OUT },
+              }}
+              exit={{ opacity: 0, y: reduced ? 0 : -6, transition: { duration: DURATION.fast } }}
+            >
+              {summary.spend.length === 0 && (untagged?.count ?? 0) === 0 && !hasMovement ? (
+                <p className="text-muted-foreground text-sm">
+                  No debits in {formatMonth(summary.month)}. Pick another month, or rescan this one
+                  from the sync menu.
+                </p>
+              ) : (
+                <>
+                  <ul>
+                    {summary.spend.map((g) => (
+                      <GroupRow
+                        key={g.categoryId}
+                        group={g}
+                        largest={summary.spend[0]?.total ?? '0'}
+                      />
+                    ))}
+                    {untagged && untagged.count > 0 && (
+                      <li className={cn(ROW, 'border-hairline border-b py-2.5 last:border-b-0')}>
+                        <span className="flex min-w-0 items-center gap-2 text-sm">
+                          <span className="grid size-[18px] shrink-0 place-items-center">
+                            <Dot tone="accent" />
+                          </span>
+                          <span className="text-muted-foreground truncate">Untagged</span>
+                        </span>
+                        <Bar
+                          ratio={share(untagged.total, summary.spend[0]?.total ?? untagged.total)}
+                          tone="brand"
+                        />
+                        <Amount value={untagged.total} />
+                        <Count n={untagged.count} />
+                      </li>
+                    )}
+                  </ul>
+
+                  <AnimatePresence initial={false}>
+                    {hasMovement && movementOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ height: SPRING, opacity: { duration: DURATION.base } }}
+                        className="overflow-hidden"
+                      >
+                        <p className="label-mono mt-6 pb-1">moved, not spent</p>
+                        <ul className="text-muted-foreground">
+                          {summary.movement.map((g) => (
+                            <GroupRow
+                              key={g.categoryId}
+                              group={g}
+                              largest={summary.movement[0]?.total ?? '0'}
+                              muted
+                            />
+                          ))}
+                        </ul>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       )}
     </section>
+  );
+}
+
+function Bar({ ratio, tone }: { ratio: number; tone: 'ink' | 'brand' | 'muted' }) {
+  return (
+    <span className="bg-hairline h-px" aria-hidden="true">
+      <motion.span
+        className={cn(
+          'block h-px origin-left',
+          tone === 'brand' ? 'bg-brand' : tone === 'muted' ? 'bg-neutral-dot' : 'bg-foreground',
+        )}
+        initial={{ scaleX: 0 }}
+        animate={{ scaleX: ratio }}
+        transition={SPRING}
+      />
+    </span>
+  );
+}
+
+function Amount({ value }: { value: string }) {
+  return <span className="text-right font-mono text-xs tabular-nums">{formatAmount(value)}</span>;
+}
+
+function Count({ n }: { n: number }) {
+  return (
+    <span
+      className="text-muted-foreground text-right font-mono text-[11px] tabular-nums"
+      title={plural(n, 'payment')}
+    >
+      {n}
+    </span>
+  );
+}
+
+/** One group: icon, name, bar, amount, count. Click to see the subcategories. */
+function GroupRow({
+  group,
+  largest,
+  muted = false,
+}: {
+  group: SummaryGroup;
+  largest: string;
+  muted?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const tone = muted ? 'muted' : 'ink';
+
+  return (
+    <li className="border-hairline border-b last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          setOpen((o) => !o);
+        }}
+        className={cn(
+          ROW,
+          'focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px]',
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2 text-sm">
+          <CategoryIcon icon={group.icon} size={18} />
+          <span className="truncate">{group.name}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              'text-muted-foreground size-3 shrink-0 transition-transform duration-200',
+              open && 'rotate-180',
+            )}
+          />
+        </span>
+        <Bar ratio={share(group.total, largest)} tone={tone} />
+        <Amount value={group.total} />
+        <Count n={group.count} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.ul
+            id={panelId}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ height: SPRING, opacity: { duration: DURATION.base, ease: EASE_OUT } }}
+            className="overflow-hidden pb-2"
+          >
+            {group.children.map((c) => (
+              <li key={c.categoryId} className={cn(ROW, 'py-1')}>
+                <span className="text-muted-foreground flex min-w-0 items-center gap-2 pl-6 font-mono text-xs">
+                  <CategoryIcon icon={c.icon} size={14} />
+                  <span className="truncate">{c.name}</span>
+                </span>
+                <Bar ratio={share(c.total, group.total)} tone="muted" />
+                <Amount value={c.total} />
+                <Count n={c.count} />
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </li>
   );
 }
 

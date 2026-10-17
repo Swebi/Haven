@@ -12,7 +12,11 @@ export function Dot({ tone, className }: { tone: keyof typeof tones; className?:
   return (
     <span
       aria-hidden="true"
-      className={cn('inline-block size-1.5 shrink-0 rounded-full', tones[tone], className)}
+      className={cn(
+        'ease-haven inline-block size-1.5 shrink-0 rounded-full transition-colors duration-200',
+        tones[tone],
+        className,
+      )}
     />
   );
 }

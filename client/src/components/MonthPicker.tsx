@@ -1,30 +1,45 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Fragment } from 'react';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
   DropdownMenuContent,
+  DropdownMenu,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { formatMonthShort } from '@/lib/format';
 import type { MonthInfo } from '@/lib/types';
 
 interface Props {
+  /** Months that have payments, newest first. */
   months: MonthInfo[];
   value: string;
   onChange: (month: string) => void;
 }
 
-/** Months come newest first. Arrows step through months that have payments. */
+/**
+ * The accessible way to change the one selected month (the overview chart is the other).
+ * Arrows step through months that have payments. The value may be a month without any
+ * (picked from the chart), so neighbours are found by order, not by position in the list.
+ */
 export function MonthPicker({ months, value, onChange }: Props) {
-  const index = months.findIndex((m) => m.month === value);
-  const older = index === -1 ? undefined : months[index + 1];
-  const newer = index > 0 ? months[index - 1] : undefined;
+  const older = months.find((m) => m.month < value);
+  const newer = months.filter((m) => m.month > value).at(-1);
+  const years = new Map<string, MonthInfo[]>();
+  for (const m of months) {
+    const y = m.month.slice(0, 4);
+    years.set(y, [...(years.get(y) ?? []), m]);
+  }
 
   return (
-    <div className="flex items-center">
+    <div
+      className="border-hairline inline-flex items-center rounded-full border"
+      role="group"
+      aria-label="Month"
+    >
       <Button
         variant="ghost"
         size="icon-sm"
@@ -41,24 +56,33 @@ export function MonthPicker({ months, value, onChange }: Props) {
           <Button
             variant="ghost"
             size="sm"
-            className="min-w-[7.5rem] tabular-nums"
-            aria-label="Choose month"
+            className="min-w-[6.5rem] tabular-nums"
+            aria-label={`Choose month, ${formatMonthShort(value)} selected`}
           >
-            {formatMonthShort(value)}
+            {formatMonthShort(value).toLowerCase()}
             <ChevronDown strokeWidth={1.5} className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" className="max-h-80 min-w-52">
-          <DropdownMenuLabel className="label-mono">months with payments</DropdownMenuLabel>
+        <DropdownMenuContent align="end" className="max-h-80 min-w-48">
           {months.length === 0 && (
             <p className="text-muted-foreground px-2 py-1.5 text-sm">Nothing imported yet.</p>
           )}
           <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-            {months.map((m) => (
-              <DropdownMenuRadioItem key={m.month} value={m.month} className="font-mono text-xs">
-                <span className="flex-1">{formatMonthShort(m.month)}</span>
-                <span className="text-muted-foreground tabular-nums">{m.count}</span>
-              </DropdownMenuRadioItem>
+            {[...years].map(([year, list], i) => (
+              <Fragment key={year}>
+                {i > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuLabel className="label-mono">{year}</DropdownMenuLabel>
+                {list.map((m) => (
+                  <DropdownMenuRadioItem
+                    key={m.month}
+                    value={m.month}
+                    className="font-mono text-xs"
+                  >
+                    <span className="flex-1">{formatMonthShort(m.month).toLowerCase()}</span>
+                    <span className="text-muted-foreground tabular-nums">{m.count}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </Fragment>
             ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>

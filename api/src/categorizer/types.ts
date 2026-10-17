@@ -12,7 +12,7 @@ export interface CategorizeInput {
  * categorizer can implement the same interface without touching routes or the sync job.
  */
 export interface Categorizer {
-  /** Returns merchantKey -> category for the inputs it can categorize. Unknown vendors are omitted. */
+  /** Returns merchantKey -> categoryId for the inputs it can categorize. Unknown vendors are omitted. */
   categorize(
     userId: string,
     items: readonly CategorizeInput[],

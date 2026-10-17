@@ -1,60 +1,106 @@
-import { notFound } from '../lib/errors.js';
+import type { CategoryDirection, Direction } from '../generated/prisma/client.js';
+import { HttpError, notFound } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
-import type { Transaction } from '../generated/prisma/client.js';
+import { transactionInclude, type TransactionWithCategory } from '../lib/serialize.js';
 
 export interface TagResult {
-  transaction: Transaction;
+  transaction: TransactionWithCategory;
   updatedOthers: number;
 }
 
+export interface TagInput {
+  /** undefined: leave the category alone. null: clear this payment's category. */
+  categoryId?: string | null;
+  /** undefined: leave the note alone. null or empty: remove it. */
+  note?: string | null;
+  /** Retag the vendor's other payments that were not tagged by hand. Defaults to true. */
+  applyToVendor?: boolean;
+}
+
+/** Category directions a payment in this direction may use. */
+export function compatibleDirections(direction: Direction): CategoryDirection[] {
+  return [direction, 'BOTH'];
+}
+
 /**
- * Tag one transaction and remember the vendor.
+ * Tag one transaction and remember the vendor, in one DB transaction.
  * - Upserts the VendorRule for the merchantKey.
  * - Sets this transaction to the category with taggedBy USER.
- * - Retags every other transaction from the same vendor that the user has NOT tagged by hand.
- * An empty category clears only this transaction and leaves the rule and other rows alone.
+ * - With applyToVendor, retags every other payment from the vendor that the user has NOT tagged
+ *   by hand (taggedBy RULE). Hand-tagged rows are never overwritten.
+ * A null categoryId clears only this transaction and leaves the rule and other rows alone.
+ * A note can be saved on its own.
  */
 export async function tagTransaction(
   userId: string,
   transactionId: string,
-  category: string,
+  input: TagInput,
 ): Promise<TagResult> {
+  const applyToVendor = input.applyToVendor ?? true;
+
   return prisma.$transaction(async (tx) => {
     const target = await tx.transaction.findFirst({
       where: { id: transactionId, userId },
-      select: { id: true, merchantKey: true },
+      select: { id: true, merchantKey: true, direction: true },
     });
     if (!target) throw notFound('That transaction does not exist.');
 
-    if (category === '') {
-      const transaction = await tx.transaction.update({
-        where: { id: target.id },
-        data: { category: null, taggedBy: null },
-      });
-      return { transaction, updatedOthers: 0 };
-    }
+    const note =
+      input.note === undefined ? undefined : input.note === null ? null : input.note.trim() || null;
+    const data: { categoryId?: string | null; taggedBy?: 'USER' | null; note?: string | null } = {};
+    if (note !== undefined) data.note = note;
+    let updatedOthers = 0;
 
-    await tx.vendorRule.upsert({
-      where: { userId_merchantKey: { userId, merchantKey: target.merchantKey } },
-      create: { userId, merchantKey: target.merchantKey, category },
-      update: { category },
-    });
+    if (input.categoryId === null) {
+      data.categoryId = null;
+      data.taggedBy = null;
+    } else if (input.categoryId !== undefined) {
+      const category = await tx.category.findFirst({
+        where: {
+          id: input.categoryId,
+          archivedAt: null,
+          OR: [{ userId: null }, { userId }],
+        },
+        select: { id: true, name: true, directions: true },
+      });
+      if (!category) throw notFound('That category does not exist. Pick another one.');
+      if (!compatibleDirections(target.direction).includes(category.directions)) {
+        throw new HttpError(
+          400,
+          `${category.name} is not for ${target.direction === 'DEBIT' ? 'payments out' : 'money in'}. Pick another category.`,
+          'category_direction',
+        );
+      }
+
+      await tx.vendorRule.upsert({
+        where: { userId_merchantKey: { userId, merchantKey: target.merchantKey } },
+        create: { userId, merchantKey: target.merchantKey, categoryId: category.id },
+        update: { categoryId: category.id },
+      });
+      data.categoryId = category.id;
+      data.taggedBy = 'USER';
+
+      if (applyToVendor) {
+        const others = await tx.transaction.updateMany({
+          where: {
+            userId,
+            merchantKey: target.merchantKey,
+            id: { not: target.id },
+            // A DEBIT-only category never lands on this vendor's incoming payments, and vice versa.
+            ...(category.directions === 'BOTH' ? {} : { direction: category.directions }),
+            OR: [{ taggedBy: null }, { taggedBy: { not: 'USER' } }],
+          },
+          data: { categoryId: category.id, taggedBy: 'RULE' },
+        });
+        updatedOthers = others.count;
+      }
+    }
 
     const transaction = await tx.transaction.update({
       where: { id: target.id },
-      data: { category, taggedBy: 'USER' },
+      data,
+      include: transactionInclude,
     });
-
-    const others = await tx.transaction.updateMany({
-      where: {
-        userId,
-        merchantKey: target.merchantKey,
-        id: { not: target.id },
-        OR: [{ taggedBy: null }, { taggedBy: { not: 'USER' } }],
-      },
-      data: { category, taggedBy: 'RULE' },
-    });
-
-    return { transaction, updatedOthers: others.count };
+    return { transaction, updatedOthers };
   });
 }

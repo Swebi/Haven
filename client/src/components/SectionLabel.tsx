@@ -13,7 +13,7 @@ export function SectionLabel({
   aside?: ReactNode;
 }) {
   return (
-    <div className="border-hairline flex items-baseline justify-between gap-4 border-b pb-3">
+    <div className="border-hairline flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-3">
       <h2 id={id} className="label-mono flex gap-4">
         <span className="text-foreground">{index}</span>
         <span>{children}</span>

@@ -1,6 +1,11 @@
+import { hdfcAccountCredit } from './hdfc-account-credit.js';
+import { hdfcAccountAlerts } from './hdfc-account-alerts.js';
 import { hdfcCardDebit } from './hdfc-card-debit.js';
+import { hdfcDebitCard } from './hdfc-debit-card.js';
 import { hdfcUpiCredit } from './hdfc-upi-credit.js';
+import { hdfcUpiCreditVpa } from './hdfc-upi-credit-vpa.js';
 import { hdfcUpiDebit } from './hdfc-upi-debit.js';
+import { hdfcUpiDebitAccount } from './hdfc-upi-debit-account.js';
 import { collapseWhitespace, htmlToText } from './html-to-text.js';
 import type { ParsedTransaction, Parser } from './types.js';
 
@@ -14,7 +19,16 @@ export const GMAIL_SENDER_QUERY = 'from:(alerts@hdfcbank.bank.in OR alerts@hdfcb
  * Parsers run in order and the first match wins.
  * To support a new bank or format: add one file implementing Parser and list it here.
  */
-export const parsers: readonly Parser[] = [hdfcUpiDebit, hdfcUpiCredit, hdfcCardDebit];
+export const parsers: readonly Parser[] = [
+  hdfcUpiDebit,
+  hdfcUpiCredit,
+  hdfcUpiCreditVpa,
+  hdfcCardDebit,
+  hdfcAccountCredit,
+  hdfcUpiDebitAccount,
+  hdfcDebitCard,
+  hdfcAccountAlerts,
+];
 
 export interface ParseResult {
   parser: string;

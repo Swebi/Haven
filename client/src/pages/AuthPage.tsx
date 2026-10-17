@@ -1,11 +1,13 @@
 import { useState, type SubmitEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Avatar, type AvatarExpression } from '@/components/Avatar';
 import { Wordmark } from '@/components/Wordmark';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/auth-context';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { errorMessage } from '@/lib/api';
 
 interface Props {
@@ -43,6 +45,11 @@ export function AuthPage({ mode }: Props) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  // The creature follows the email as it is typed, a beat behind the keystrokes.
+  const avatarSeed = useDebouncedValue(email, 250);
+  const expression: AvatarExpression = signedIn ? 'happy' : passwordFocused ? 'shy' : 'idle';
   const c = copy[mode];
 
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -52,6 +59,7 @@ export function AuthPage({ mode }: Props) {
     try {
       if (mode === 'login') await login(email, password);
       else await register(email, password);
+      setSignedIn(true);
       const from = (location.state as { from?: string } | null)?.from;
       void navigate(from ?? '/', { replace: true });
     } catch (err) {
@@ -68,6 +76,9 @@ export function AuthPage({ mode }: Props) {
       </header>
 
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-16">
+        <div className="mb-8 flex justify-center">
+          <Avatar email={avatarSeed} size={136} animate="always" gaze expression={expression} />
+        </div>
         <h1 className="type-heading text-5xl">{c.title}</h1>
         <p className="text-muted-foreground mt-3">{c.lede}</p>
 
@@ -101,6 +112,12 @@ export function AuthPage({ mode }: Props) {
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
               value={password}
+              onFocus={() => {
+                setPasswordFocused(true);
+              }}
+              onBlur={() => {
+                setPasswordFocused(false);
+              }}
               onChange={(e) => {
                 setPassword(e.target.value);
               }}

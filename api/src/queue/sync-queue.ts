@@ -20,6 +20,16 @@ export interface SyncResult {
   skipped: number;
 }
 
+/** Real job progress, reported by the worker. Never a guessed percentage. */
+export interface SyncProgress {
+  /** "listing" while Gmail is searched, "reading" while emails are fetched and stored. */
+  phase: 'listing' | 'reading';
+  /** Fresh emails found to import. Zero until the search finishes. */
+  found: number;
+  /** Fresh emails read so far. */
+  processed: number;
+}
+
 export const syncQueue = new Queue<SyncJobData, SyncResult | { enqueued: number }>(SYNC_QUEUE, {
   connection: redisConnection,
   defaultJobOptions: {

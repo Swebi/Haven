@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import { prisma } from '../src/lib/prisma.js';
 import { parseMoney } from '../src/lib/money.js';
 import { toMerchantKey } from '../src/lib/text.js';
+import { seedSystemCategories } from '../src/services/seed-categories.js';
 
 const DEMO_EMAIL = 'demo@spend.local';
 const DEMO_PASSWORD = 'demo1234';
@@ -12,15 +13,16 @@ interface SeedTxn {
   merchant: string;
   vpa: string;
   amount: string;
+  /** Category slug, tagged by hand. */
   category?: string;
 }
 
 // Vendors that the demo user has "tagged once", so their repeats come in as RULE.
 const rules: Record<string, string> = {
-  'snack shack inc': 'Breakfast',
-  'blue tokai coffee': 'Coffee',
-  'uber india': 'Transport',
-  bigbasket: 'Groceries',
+  'snack shack inc': 'food-drinks/snacks',
+  'blue tokai coffee': 'food-drinks/tea-coffee',
+  'uber india': 'transport/uber',
+  bigbasket: 'groceries/quick-commerce',
 };
 
 const txns: SeedTxn[] = [
@@ -33,7 +35,7 @@ const txns: SeedTxn[] = [
     merchant: 'AIRTEL PAYMENTS',
     vpa: 'airtel@paytm',
     amount: '599.00',
-    category: 'Bills',
+    category: 'bill/phone',
   },
   { date: '2026-08-19', merchant: 'SNACK SHACK INC', vpa: 'snackshack@ybl', amount: '45.00' },
   {
@@ -41,14 +43,14 @@ const txns: SeedTxn[] = [
     merchant: 'PVR CINEMAS',
     vpa: 'pvr@hdfcbank',
     amount: '780.00',
-    category: 'Fun',
+    category: 'entertainment/movies',
   },
   {
     date: '2026-08-28',
     merchant: 'RAMESH KUMAR',
     vpa: 'ramesh.k@oksbi',
     amount: '1,200.00',
-    category: 'Rent share',
+    category: 'bill/rent',
   },
   { date: '2026-09-01', merchant: 'BLUE TOKAI COFFEE', vpa: 'bluetokai@okhdfc', amount: '290.00' },
   { date: '2026-09-04', merchant: 'UBER INDIA', vpa: 'uber.rides@axisbank', amount: '188.40' },
@@ -59,21 +61,21 @@ const txns: SeedTxn[] = [
     merchant: 'ZOMATO',
     vpa: 'zomato@hdfcbank',
     amount: '432.00',
-    category: 'Eating out',
+    category: 'food-drinks/delivery',
   },
   {
     date: '2026-09-15',
     merchant: 'AIRTEL PAYMENTS',
     vpa: 'airtel@paytm',
     amount: '599.00',
-    category: 'Bills',
+    category: 'bill/phone',
   },
   {
     date: '2026-09-18',
     merchant: 'CULT FIT',
     vpa: 'cultfit@ybl',
     amount: '1,499.00',
-    category: 'Health',
+    category: 'fitness/gym',
   },
   { date: '2026-09-22', merchant: 'SNACK SHACK INC', vpa: 'snackshack@ybl', amount: '35.00' },
   {
@@ -81,7 +83,7 @@ const txns: SeedTxn[] = [
     merchant: 'ZOMATO',
     vpa: 'zomato@hdfcbank',
     amount: '518.00',
-    category: 'Eating out',
+    category: 'food-drinks/delivery',
   },
   { date: '2026-09-30', merchant: 'IRCTC', vpa: 'irctc@sbi', amount: '1,265.50' },
   { date: '2026-10-01', merchant: 'BLUE TOKAI COFFEE', vpa: 'bluetokai@okhdfc', amount: '340.00' },
@@ -94,7 +96,7 @@ const txns: SeedTxn[] = [
     merchant: 'ZOMATO',
     vpa: 'zomato@hdfcbank',
     amount: '389.00',
-    category: 'Eating out',
+    category: 'food-drinks/delivery',
   },
   { date: '2026-10-09', merchant: 'CHAI POINT', vpa: 'chaipoint@ybl', amount: '60.00' },
   { date: '2026-10-10', merchant: 'SHARMA MEDICALS', vpa: 'sharmamed@okaxis', amount: '276.00' },
@@ -110,6 +112,18 @@ const txns: SeedTxn[] = [
 ];
 
 async function main(): Promise<void> {
+  await seedSystemCategories();
+  const cats = await prisma.category.findMany({
+    where: { userId: null },
+    select: { id: true, slug: true },
+  });
+  const idBySlug = new Map(cats.map((c) => [c.slug, c.id]));
+  const catId = (slug: string): string => {
+    const id = idBySlug.get(slug);
+    if (!id) throw new Error(`Seed refers to unknown category ${slug}`);
+    return id;
+  };
+
   await prisma.user.deleteMany({ where: { email: DEMO_EMAIL } });
 
   const user = await prisma.user.create({
@@ -117,17 +131,17 @@ async function main(): Promise<void> {
   });
 
   await prisma.vendorRule.createMany({
-    data: Object.entries(rules).map(([merchantKey, category]) => ({
+    data: Object.entries(rules).map(([merchantKey, slug]) => ({
       userId: user.id,
       merchantKey,
-      category,
+      categoryId: catId(slug),
     })),
   });
 
   await prisma.transaction.createMany({
     data: txns.map((t, i) => {
       const merchantKey = toMerchantKey(t.merchant);
-      const ruleCategory = rules[merchantKey];
+      const slug = t.category ?? rules[merchantKey];
       const seq = String(i + 1).padStart(4, '0');
       return {
         userId: user.id,
@@ -141,8 +155,8 @@ async function main(): Promise<void> {
         merchantKey,
         txnDate: new Date(`${t.date}T00:00:00Z`),
         receivedAt: new Date(`${t.date}T09:30:00+05:30`),
-        category: t.category ?? ruleCategory ?? null,
-        taggedBy: t.category ? ('USER' as const) : ruleCategory ? ('RULE' as const) : null,
+        categoryId: slug ? catId(slug) : null,
+        taggedBy: t.category ? ('USER' as const) : slug ? ('RULE' as const) : null,
       };
     }),
   });

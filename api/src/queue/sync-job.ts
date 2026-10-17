@@ -11,8 +11,15 @@ import {
 import { parseMoney } from '../lib/money.js';
 import { monthRange } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
+import { accountKey, resolveAccounts } from '../services/accounts.js';
 import { compatibleDirections } from '../services/tagging.js';
-import { GMAIL_SENDER_QUERY, collapseWhitespace, htmlToText, parseText } from '../parsers/index.js';
+import {
+  GMAIL_SENDER_QUERY,
+  collapseWhitespace,
+  htmlToText,
+  parseText,
+  redactSensitive,
+} from '../parsers/index.js';
 import type { ParsedTransaction } from '../parsers/index.js';
 import type { SyncProgress, SyncResult, SyncUserData } from './sync-queue.js';
 
@@ -36,7 +43,7 @@ export function buildQuery(lastSyncAt: Date | null, month: string | null): strin
 }
 
 /** The user unticked the Gmail permission on the consent screen. */
-function isMissingScope(err: unknown): boolean {
+export function isMissingScope(err: unknown): boolean {
   return (
     googleErrorStatus(err) === 403 &&
     err instanceof Error &&
@@ -70,14 +77,14 @@ function findPart(part: gmail_v1.Schema$MessagePart | undefined, mimeType: strin
   return null;
 }
 
-interface FetchedEmail {
+export interface FetchedEmail {
   id: string;
   subject: string;
   receivedAt: Date;
   text: string;
 }
 
-async function fetchEmail(gmail: gmail_v1.Gmail, id: string): Promise<FetchedEmail> {
+export async function fetchEmail(gmail: gmail_v1.Gmail, id: string): Promise<FetchedEmail> {
   const { data } = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
   const headers = data.payload?.headers ?? [];
   const subject = headers.find((h) => h.name?.toLowerCase() === 'subject')?.value ?? '';
@@ -116,6 +123,12 @@ async function knownMessageIds(userId: string, ids: string[]): Promise<Set<strin
   return known;
 }
 
+/** The linked Account id for a parsed transaction, or null when its alert has no last 4. */
+export function accountIdFor(ids: Map<string, string>, txn: ParsedTransaction): string | null {
+  const key = accountKey(txn);
+  return key ? (ids.get(key) ?? null) : null;
+}
+
 async function storeBatch(
   userId: string,
   parsed: { email: FetchedEmail; txn: ParsedTransaction }[],
@@ -139,6 +152,10 @@ async function storeBatch(
       select: { id: true, directions: true },
     });
     const directionsById = new Map(ruleCategories.map((c) => [c.id, c.directions]));
+    const accountIds = await resolveAccounts(
+      userId,
+      parsed.map(({ txn }) => txn),
+    );
     // skipDuplicates -> INSERT ... ON CONFLICT DO NOTHING, on both (userId, gmailMessageId)
     // and (userId, upiRef), so a re-sent alert for the same UPI payment is ignored.
     const result = await prisma.transaction.createMany({
@@ -157,7 +174,8 @@ async function storeBatch(
           upiRef: txn.upiRef,
           direction: txn.direction,
           amount: parseMoney(txn.amount),
-          accountLast4: txn.accountLast4,
+          accountLast4: txn.last4,
+          accountId: accountIdFor(accountIds, txn),
           vpa: txn.vpa,
           merchant: txn.merchant,
           merchantKey: txn.merchantKey,
@@ -178,8 +196,9 @@ async function storeBatch(
       data: unparsed.map((e) => ({
         userId,
         gmailMessageId: e.id,
-        subject: e.subject.slice(0, 500),
-        bodyText: e.text.slice(0, UNPARSED_BODY_CHARS),
+        // Redacted before truncation, so a cut can never leave a partial long number behind.
+        subject: redactSensitive(e.subject).slice(0, 500),
+        bodyText: redactSensitive(e.text).slice(0, UNPARSED_BODY_CHARS),
       })),
       skipDuplicates: true,
     });

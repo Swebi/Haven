@@ -15,7 +15,13 @@ interface SeedTxn {
   amount: string;
   /** Category slug, tagged by hand. */
   category?: string;
+  /** Paid by card instead of from the bank account. */
+  card?: 'credit' | 'debit';
 }
+
+// The demo user's account and cards. Last 4 digits only, like the real alerts.
+const ACCOUNT_LAST4 = '1234';
+const CARDS = { credit: '3579', debit: '5791' } as const;
 
 // Vendors that the demo user has "tagged once", so their repeats come in as RULE.
 const rules: Record<string, string> = {
@@ -85,12 +91,18 @@ const txns: SeedTxn[] = [
     amount: '518.00',
     category: 'food-drinks/delivery',
   },
-  { date: '2026-09-30', merchant: 'IRCTC', vpa: 'irctc@sbi', amount: '1,265.50' },
+  { date: '2026-09-30', merchant: 'IRCTC', vpa: 'irctc@sbi', amount: '1,265.50', card: 'credit' },
   { date: '2026-10-01', merchant: 'BLUE TOKAI COFFEE', vpa: 'bluetokai@okhdfc', amount: '340.00' },
   { date: '2026-10-02', merchant: 'SNACK SHACK INC', vpa: 'snackshack@ybl', amount: '20.00' },
   { date: '2026-10-03', merchant: 'UBER INDIA', vpa: 'uber.rides@axisbank', amount: '212.00' },
   { date: '2026-10-05', merchant: 'BIGBASKET', vpa: 'bigbasket@icici', amount: '1,104.25' },
-  { date: '2026-10-07', merchant: 'CHAI POINT', vpa: 'chaipoint@ybl', amount: '60.00' },
+  {
+    date: '2026-10-07',
+    merchant: 'CHAI POINT',
+    vpa: 'chaipoint@ybl',
+    amount: '60.00',
+    card: 'debit',
+  },
   {
     date: '2026-10-08',
     merchant: 'ZOMATO',
@@ -99,16 +111,34 @@ const txns: SeedTxn[] = [
     category: 'food-drinks/delivery',
   },
   { date: '2026-10-09', merchant: 'CHAI POINT', vpa: 'chaipoint@ybl', amount: '60.00' },
-  { date: '2026-10-10', merchant: 'SHARMA MEDICALS', vpa: 'sharmamed@okaxis', amount: '276.00' },
+  {
+    date: '2026-10-10',
+    merchant: 'SHARMA MEDICALS',
+    vpa: 'sharmamed@okaxis',
+    amount: '276.00',
+    card: 'debit',
+  },
   { date: '2026-10-11', merchant: 'UBER INDIA', vpa: 'uber.rides@axisbank', amount: '164.90' },
-  { date: '2026-10-12', merchant: 'DECATHLON SPORTS', vpa: 'decathlon@icici', amount: '2,499.00' },
+  {
+    date: '2026-10-12',
+    merchant: 'DECATHLON SPORTS',
+    vpa: 'decathlon@icici',
+    amount: '2,499.00',
+    card: 'credit',
+  },
   {
     date: '2026-10-14',
     merchant: 'SNACK SHACK INC',
     vpa: '***************line@ybl',
     amount: '20.00',
   },
-  { date: '2026-10-15', merchant: 'AMAZON PAY', vpa: 'amazon@apl', amount: '849.00' },
+  {
+    date: '2026-10-15',
+    merchant: 'AMAZON PAY',
+    vpa: 'amazon@apl',
+    amount: '849.00',
+    card: 'credit',
+  },
 ];
 
 async function main(): Promise<void> {
@@ -138,19 +168,30 @@ async function main(): Promise<void> {
     })),
   });
 
+  const account = (kind: 'ACCOUNT' | 'CREDIT_CARD' | 'DEBIT_CARD', last4: string) =>
+    prisma.account.create({ data: { userId: user.id, bank: 'hdfc', kind, last4 } });
+  const sources = {
+    account: await account('ACCOUNT', ACCOUNT_LAST4),
+    credit: await account('CREDIT_CARD', CARDS.credit),
+    debit: await account('DEBIT_CARD', CARDS.debit),
+  };
+
   await prisma.transaction.createMany({
     data: txns.map((t, i) => {
+      const source = sources[t.card ?? 'account'];
       const merchantKey = toMerchantKey(t.merchant);
       const slug = t.category ?? rules[merchantKey];
       const seq = String(i + 1).padStart(4, '0');
       return {
         userId: user.id,
         gmailMessageId: `seed-${seq}`,
-        upiRef: `9000000${seq}`,
+        // Card alerts carry no UPI reference; the card stands in for the VPA.
+        upiRef: t.card ? null : `9000000${seq}`,
         direction: 'DEBIT' as const,
         amount: parseMoney(t.amount),
-        accountLast4: '1234',
-        vpa: t.vpa,
+        accountLast4: source.last4,
+        accountId: source.id,
+        vpa: t.card ? `card ending ${source.last4}` : t.vpa,
         merchant: t.merchant,
         merchantKey,
         txnDate: new Date(`${t.date}T00:00:00Z`),

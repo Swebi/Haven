@@ -23,6 +23,13 @@ enum TaggedBy {
   RULE
 }
 
+/// Where a payment came from. Only the last 4 digits are ever known or stored.
+enum InstrumentKind {
+  ACCOUNT
+  CREDIT_CARD
+  DEBIT_CARD
+}
+
 enum CategoryKind {
   EXPENSE
   MOVEMENT
@@ -46,6 +53,7 @@ model User {
   vendorRules    VendorRule[]
   unparsedEmails UnparsedEmail[]
   categories     Category[]
+  accounts       Account[]
 }
 
 /// Two levels at most: a group (parentId null) and its subcategories. userId null = system category.
@@ -106,7 +114,10 @@ model Transaction {
   upiRef         String?
   direction      Direction
   amount         Decimal   @db.Decimal(12, 2)
-  accountLast4   String
+  /// DEPRECATED: use accountId. Kept for old rows and the backfill. Exactly 4 digits or null
+  /// (CHECK constraint "Transaction_accountLast4_check").
+  accountLast4   String?
+  accountId      String?
   vpa            String
   merchant       String
   merchantKey    String
@@ -119,12 +130,33 @@ model Transaction {
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  account  Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   @@unique([userId, gmailMessageId])
   @@unique([userId, upiRef])
   @@index([userId, txnDate])
   @@index([userId, merchantKey])
   @@index([userId, categoryId])
+  @@index([userId, accountId])
+}
+
+/// A bank account or card, known only by its last 4 digits. Never a full number, CVV, expiry
+/// or PIN. last4 is exactly 4 digits (CHECK constraint "Account_last4_check").
+model Account {
+  id        String         @id @default(cuid())
+  userId    String
+  /// Bank id, e.g. "hdfc" (client/src/lib/banks.ts has the display names and logos).
+  bank      String
+  kind      InstrumentKind
+  last4     String         @db.Char(4)
+  nickname  String?        @db.VarChar(24)
+  createdAt DateTime       @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, bank, kind, last4])
+  @@index([userId])
 }
 
 model VendorRule {

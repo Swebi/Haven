@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { AccountCarousel } from '@/components/AccountCarousel';
+import { BankMark } from '@/components/BankMark';
 import { Wordmark } from '@/components/Wordmark';
 import { Dot } from '@/components/Dot';
 import { MonthPicker } from '@/components/MonthPicker';
@@ -9,7 +11,7 @@ import { OverviewSection } from '@/components/OverviewSection';
 import { ProfilePanel } from '@/components/ProfilePanel';
 import { SectionLabel } from '@/components/SectionLabel';
 import { SummarySkeleton, TransactionsSkeleton } from '@/components/Skeleton';
-import { SyncStage, type SyncOutcome } from '@/components/SyncStage';
+import { SyncStage, type StageMode, type SyncOutcome } from '@/components/SyncStage';
 import { InlineError, SummarySection } from '@/components/SummarySection';
 import { SyncButton } from '@/components/SyncButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -18,12 +20,16 @@ import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
 import { useApi } from '@/hooks/useApi';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useRelink } from '@/hooks/useRelink';
 import { useSync } from '@/hooks/useSync';
 import { ApiError, api, errorMessage } from '@/lib/api';
+import { accountLabel, maskLast4 } from '@/lib/banks';
 import { buildCatalog } from '@/lib/categories';
 import { currentMonth, formatMonth, isMonth, plural } from '@/lib/format';
 import { DURATION, EASE_OUT } from '@/lib/motion';
+import { X } from 'lucide-react';
 import type {
+  Account,
   CategoriesResponse,
   CategoryNode,
   CategoryRef,
@@ -31,6 +37,7 @@ import type {
   MonthInfo,
   Overview,
   QuipStats,
+  RelinkStatus,
   Summary,
   SyncStatus,
   Transaction,
@@ -53,6 +60,8 @@ export function Ledger() {
   const [txnVersion, setTxnVersion] = useState(0);
   // How the last sync ended. The sync stage shows it, then closes itself.
   const [outcome, setOutcome] = useState<SyncOutcome | null>(null);
+  // Which job the stage is showing: a normal sync (with jokes) or the rescan for cards.
+  const [stageMode, setStageMode] = useState<StageMode>('sync');
   const [wash, setWash] = useState<{ ids: ReadonlySet<string>; n: number }>({
     ids: new Set(),
     n: 0,
@@ -63,6 +72,7 @@ export function Ledger() {
   const months = useApi<{ months: MonthInfo[] }>('/months', metaVersion);
   const google = useApi<GoogleStatus>('/google/status', metaVersion);
   const categories = useApi<CategoriesResponse>('/categories', metaVersion);
+  const accounts = useApi<{ accounts: Account[] }>('/accounts', metaVersion);
   const catalog = useMemo(
     () => buildCatalog(categories.data?.categories ?? [], categories.data?.recent ?? []),
     [categories.data],
@@ -76,21 +86,39 @@ export function Ledger() {
     ? urlMonth
     : (monthList.find((m) => m.month === currentMonth())?.month ?? monthList[0]?.month ?? null);
   const untaggedOnly = params.get('untagged') === '1';
-  const untaggedCount = monthList.find((m) => m.month === month)?.untagged ?? 0;
+  // ?account=<id> filters the chart, the summary and the list to one account or card.
+  const accountId = params.get('account');
+  const selectedAccount = accounts.data?.accounts.find((a) => a.id === accountId) ?? null;
+  const accountQuery = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
+  // The month list stays unfiltered (the picker shows every month); the untagged count follows
+  // the account filter so it matches the list it toggles.
+  const accountMonths = useApi<{ months: MonthInfo[] }>(
+    accountId ? `/months?accountId=${encodeURIComponent(accountId)}` : null,
+    metaVersion,
+  );
+  const untaggedCount =
+    (accountId ? accountMonths.data?.months : monthList)?.find((m) => m.month === month)
+      ?.untagged ?? 0;
 
   // The summary keeps its numbers while the next month loads (dimmed, then they roll to the
   // new values). The list drops its rows when the month changes, so a skeleton shows instead
   // of another month's payments.
-  const summary = useApi<Summary>(month ? `/summary?month=${month}` : null, metaVersion, 'summary');
+  const summary = useApi<Summary>(
+    month ? `/summary?month=${month}${accountQuery}` : null,
+    metaVersion,
+    'summary',
+  );
   // The overview refetches silently (after every tag and every sync): it keeps its data, so
   // nothing blanks, and the chart only changes when the numbers do.
   const overview = useApi<Overview>(
-    month ? `/overview?month=${month}` : null,
+    month ? `/overview?month=${month}${accountQuery}` : null,
     metaVersion,
     'overview',
   );
   const txns = useApi<{ transactions: Transaction[] }>(
-    month ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}` : null,
+    month
+      ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}`
+      : null,
     txnVersion,
     month,
   );
@@ -140,13 +168,31 @@ export function Ledger() {
   );
   const sync = useSync(onSyncFinished);
 
+  const onRelinkFinished = useCallback(
+    (s: RelinkStatus) => {
+      if (s.state === 'completed' && s.result) {
+        setOutcome({ kind: 'relinked', result: s.result });
+      } else if (s.state === 'failed') {
+        setOutcome({ kind: 'failed', error: s.error ?? 'The worker reported no reason.' });
+      }
+      reloadAll();
+    },
+    [reloadAll],
+  );
+  const relink = useRelink(onRelinkFinished);
+  const busy = sync.running || relink.running;
+
   // A finished sync stays on screen for a beat, then the stage closes. A failure stays
   // until the user retries.
+  // The rescan report stays longer so its counts can be read.
   useEffect(() => {
-    if (outcome?.kind !== 'done') return;
-    const id = setTimeout(() => {
-      setOutcome(null);
-    }, 1600);
+    if (outcome?.kind !== 'done' && outcome?.kind !== 'relinked') return;
+    const id = setTimeout(
+      () => {
+        setOutcome(null);
+      },
+      outcome.kind === 'done' ? 1600 : 8000,
+    );
     return () => {
       clearTimeout(id);
     };
@@ -206,8 +252,23 @@ export function Ledger() {
     }
   }
 
+  function startRelink() {
+    setOutcome(null);
+    setStageMode('relink');
+    relink.start().catch((err: unknown) => {
+      toast.error('The rescan did not start', { description: errorMessage(err) });
+      if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
+    });
+  }
+
+  async function renameAccount(id: string, nickname: string | null) {
+    await api(`/accounts/${id}`, { method: 'PATCH', body: { nickname } });
+    setMetaVersion((v) => v + 1);
+  }
+
   function startSync(target: string | null) {
     setOutcome(null);
+    setStageMode('sync');
     sync.start(target).catch((err: unknown) => {
       toast.error('Sync did not start', { description: errorMessage(err) });
       if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
@@ -293,9 +354,13 @@ export function Ledger() {
   const connected = google.data?.connected === true && google.data.status === 'ACTIVE';
   // The stage never shows when Gmail needs reconnecting: the banner carries that.
   const needsReconnect = google.data?.status === 'NEEDS_RECONNECT';
-  const stageOpen = !needsReconnect && (sync.running || outcome !== null);
+  const stageOpen = !needsReconnect && (busy || outcome !== null);
+  // A rescan that was already running on page load still shows as a rescan.
+  const mode: StageMode = relink.running && !sync.running ? 'relink' : stageMode;
   const quipStats = useApi<QuipStats>(
-    stageOpen ? `/stats/quips?month=${sync.status?.month ?? month ?? currentMonth()}` : null,
+    stageOpen && mode === 'sync'
+      ? `/stats/quips?month=${sync.status?.month ?? month ?? currentMonth()}`
+      : null,
   );
 
   return (
@@ -306,10 +371,12 @@ export function Ledger() {
           <div className="ml-auto flex items-center gap-1.5">
             <SyncButton
               status={sync.status}
-              running={sync.running}
-              succeeded={outcome?.kind === 'done'}
+              running={busy}
+              relinking={relink.running}
+              succeeded={outcome?.kind === 'done' || outcome?.kind === 'relinked'}
               disabled={!connected}
               onSync={startSync}
+              onRelink={startRelink}
             />
             <ThemeToggle />
             <ProfilePanel
@@ -340,12 +407,15 @@ export function Ledger() {
 
       <main className="mx-auto max-w-6xl space-y-14 px-4 pt-5 pb-24 sm:px-8">
         <SyncStage
-          running={stageOpen && sync.running}
+          mode={mode}
+          running={stageOpen && (mode === 'relink' ? relink.running : sync.running)}
           progress={sync.status?.progress ?? null}
+          relinkProgress={relink.status?.progress ?? null}
           outcome={stageOpen ? outcome : null}
           stats={quipStats.data}
           onRetry={() => {
-            startSync(sync.status?.month ?? null);
+            if (mode === 'relink') startRelink();
+            else startSync(sync.status?.month ?? null);
           }}
         />
 
@@ -368,7 +438,18 @@ export function Ledger() {
                 setMetaVersion((v) => v + 1);
               }}
               onSelect={selectMonth}
-            />
+            >
+              {accounts.data && (
+                <AccountCarousel
+                  accounts={accounts.data.accounts}
+                  selectedId={accountId}
+                  onSelect={(id) => {
+                    updateParams({ account: id });
+                  }}
+                  onRename={renameAccount}
+                />
+              )}
+            </OverviewSection>
 
             <SummarySection
               month={month}
@@ -386,7 +467,25 @@ export function Ledger() {
                 index="03"
                 id="transactions-heading"
                 aside={
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {selectedAccount && (
+                      <span className="border-hairline inline-flex h-6 items-center gap-1.5 rounded-full border pr-0.5 pl-1 font-mono text-[11px]">
+                        <BankMark bank={selectedAccount.bank} size={16} />
+                        <span className="max-w-32 truncate">{accountLabel(selectedAccount)}</span>
+                        <span className="tabular-nums">{maskLast4(selectedAccount.last4)}</span>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-5"
+                          aria-label="Show all accounts and cards"
+                          onClick={() => {
+                            updateParams({ account: null });
+                          }}
+                        >
+                          <X strokeWidth={1.5} />
+                        </Button>
+                      </span>
+                    )}
                     {txns.data && (
                       <span className="label-mono whitespace-nowrap tabular-nums">
                         {plural(

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { moneyToString } from '../lib/money.js';
-import { monthParam, monthRange } from '../lib/month.js';
+import { accountIdParam, monthParam, monthRange } from '../lib/month.js';
 import { prisma, Prisma } from '../lib/prisma.js';
 import { serializeTransaction, transactionInclude } from '../lib/serialize.js';
 import { notFound } from '../lib/errors.js';
@@ -13,12 +13,14 @@ export const dataRouter = Router();
 
 dataRouter.get('/months', async (req, res) => {
   const { id: userId } = currentUser(req);
+  const accountId = accountIdParam.parse(req.query.accountId) ?? null;
   const rows = await prisma.$queryRaw<{ month: string; count: number; untagged: number }[]>`
     SELECT to_char("txnDate", 'YYYY-MM') AS month,
            count(*)::int AS count,
            (count(*) FILTER (WHERE "categoryId" IS NULL))::int AS untagged
     FROM "Transaction"
     WHERE "userId" = ${userId}
+      AND (${accountId}::text IS NULL OR "accountId" = ${accountId}::text)
     GROUP BY 1
     ORDER BY 1 DESC`;
   res.json({ months: rows });
@@ -27,16 +29,18 @@ dataRouter.get('/months', async (req, res) => {
 const listQuery = z.object({
   month: monthParam,
   untagged: z.enum(['0', '1']).optional(),
+  accountId: accountIdParam,
 });
 
 dataRouter.get('/transactions', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const { month, untagged } = listQuery.parse(req.query);
+  const { month, untagged, accountId } = listQuery.parse(req.query);
   const transactions = await prisma.transaction.findMany({
     where: {
       userId,
       txnDate: monthRange(month),
       ...(untagged === '1' ? { categoryId: null } : {}),
+      ...(accountId ? { accountId } : {}),
     },
     include: transactionInclude,
     orderBy: [{ txnDate: 'desc' }, { receivedAt: 'desc' }, { id: 'asc' }],
@@ -57,15 +61,22 @@ const GROUP_ITSELF = '(group itself)';
 
 dataRouter.get('/summary', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const { month } = z.object({ month: monthParam }).parse(req.query);
+  const { month, accountId } = z
+    .object({ month: monthParam, accountId: accountIdParam })
+    .parse(req.query);
   const zero = new Prisma.Decimal(0);
 
   // "Spent" is the overview's "out" for the same month, from the same function.
   const [flow, sums] = await Promise.all([
-    cashflowForMonth(userId, month),
+    cashflowForMonth(userId, month, accountId),
     prisma.transaction.groupBy({
       by: ['categoryId'],
-      where: { userId, direction: 'DEBIT', txnDate: monthRange(month) },
+      where: {
+        userId,
+        direction: 'DEBIT',
+        txnDate: monthRange(month),
+        ...(accountId ? { accountId } : {}),
+      },
       _sum: { amount: true },
       _count: { _all: true },
     }),

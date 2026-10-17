@@ -1,15 +1,21 @@
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Account, Prisma } from '../generated/prisma/client.js';
 import { moneyToString } from './money.js';
 import { toDateOnly } from './month.js';
 
-/** Load a transaction with its category and that category's group, so rows can show both. */
+/** Load a transaction with its category (and group) and the account or card it came from. */
 export const transactionInclude = {
   category: { include: { parent: true } },
+  account: true,
 } satisfies Prisma.TransactionInclude;
 
 export type TransactionWithCategory = Prisma.TransactionGetPayload<{
   include: typeof transactionInclude;
 }>;
+
+/** An account or card on the wire: last 4 only, never more. */
+export function serializeAccount(a: Account) {
+  return { id: a.id, bank: a.bank, kind: a.kind, last4: a.last4, nickname: a.nickname };
+}
 
 export function serializeTransaction(t: TransactionWithCategory) {
   const c = t.category;
@@ -17,7 +23,8 @@ export function serializeTransaction(t: TransactionWithCategory) {
     id: t.id,
     direction: t.direction,
     amount: moneyToString(t.amount),
-    accountLast4: t.accountLast4,
+    accountId: t.accountId,
+    account: t.account ? serializeAccount(t.account) : null,
     vpa: t.vpa,
     upiRef: t.upiRef,
     merchant: t.merchant,

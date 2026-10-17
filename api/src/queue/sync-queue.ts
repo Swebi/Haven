@@ -5,6 +5,7 @@ export const SYNC_QUEUE = 'gmail-sync';
 export const SYNC_USER_JOB = 'sync-user';
 export const SYNC_ALL_JOB = 'sync-all-users';
 export const SYNC_SCHEDULER_ID = 'sync-all-users-every-n-hours';
+export const RELINK_JOB = 'relink-accounts';
 
 export interface SyncUserData {
   userId: string;
@@ -12,7 +13,10 @@ export interface SyncUserData {
   month: string | null;
 }
 export type SyncAllData = Record<string, never>;
-export type SyncJobData = SyncUserData | SyncAllData;
+export interface RelinkData {
+  userId: string;
+}
+export type SyncJobData = SyncUserData | SyncAllData | RelinkData;
 
 export interface SyncResult {
   stored: number;
@@ -30,7 +34,21 @@ export interface SyncProgress {
   processed: number;
 }
 
-export const syncQueue = new Queue<SyncJobData, SyncResult | { enqueued: number }>(SYNC_QUEUE, {
+/**
+ * relink-accounts progress and result: real counts. Only accountId is ever written.
+ * `unlinked` = payments whose email carries no usable last 4 (or no longer exists in Gmail).
+ */
+export interface RelinkProgress {
+  total: number;
+  scanned: number;
+  linked: number;
+  unlinked: number;
+}
+export type RelinkResult = RelinkProgress;
+
+export type SyncJobResult = SyncResult | RelinkResult | { enqueued: number };
+
+export const syncQueue = new Queue<SyncJobData, SyncJobResult>(SYNC_QUEUE, {
   connection: redisConnection,
   defaultJobOptions: {
     attempts: 4,
@@ -45,6 +63,11 @@ export const syncQueue = new Queue<SyncJobData, SyncResult | { enqueued: number 
 /** One deterministic id per user, so repeated clicks cannot pile up duplicate jobs. */
 export function syncJobId(userId: string): string {
   return `sync-user-${userId}`;
+}
+
+/** One deterministic relink id per user, so it cannot double-run. No ":" (BullMQ). */
+export function relinkJobId(userId: string): string {
+  return `relink-accounts-${userId}`;
 }
 
 const PENDING_STATES = new Set(['waiting', 'active', 'delayed', 'prioritized', 'waiting-children']);
@@ -65,5 +88,18 @@ export async function enqueueUserSync(
     await existing.remove();
   }
   const job = await syncQueue.add(SYNC_USER_JOB, { userId, month }, { jobId: id });
+  return { job, alreadyQueued: false };
+}
+
+/** Enqueue a relink for a user unless one is already waiting or running. */
+export async function enqueueRelink(userId: string): Promise<{ job: Job; alreadyQueued: boolean }> {
+  const id = relinkJobId(userId);
+  const existing = await syncQueue.getJob(id);
+  if (existing) {
+    const state = await existing.getState();
+    if (PENDING_STATES.has(state)) return { job: existing, alreadyQueued: true };
+    await existing.remove();
+  }
+  const job = await syncQueue.add(RELINK_JOB, { userId }, { jobId: id });
   return { job, alreadyQueued: false };
 }

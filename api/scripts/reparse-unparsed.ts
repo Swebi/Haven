@@ -2,7 +2,8 @@ import 'dotenv/config';
 import { categorizer } from '../src/categorizer/index.js';
 import { parseMoney } from '../src/lib/money.js';
 import { prisma } from '../src/lib/prisma.js';
-import { parseText } from '../src/parsers/index.js';
+import { parseText, redactSensitive } from '../src/parsers/index.js';
+import { accountKey, resolveAccounts } from '../src/services/accounts.js';
 import { compatibleDirections } from '../src/services/tagging.js';
 
 /**
@@ -32,6 +33,9 @@ async function main(): Promise<void> {
         ? rule
         : null;
 
+    const key = accountKey(txn);
+    const accountId = key ? ((await resolveAccounts(row.userId, [txn])).get(key) ?? null) : null;
+
     const result = await prisma.transaction.createMany({
       data: [
         {
@@ -40,7 +44,8 @@ async function main(): Promise<void> {
           upiRef: txn.upiRef,
           direction: txn.direction,
           amount: parseMoney(txn.amount),
-          accountLast4: txn.accountLast4,
+          accountLast4: txn.last4,
+          accountId,
           vpa: txn.vpa,
           merchant: txn.merchant,
           merchantKey: txn.merchantKey,
@@ -68,7 +73,8 @@ async function main(): Promise<void> {
 
 main()
   .catch((err: unknown) => {
-    console.error(err);
+    // Prisma errors can quote row values: redact before logging.
+    console.error(redactSensitive(err instanceof Error ? (err.stack ?? err.message) : String(err)));
     process.exitCode = 1;
   })
   .finally(() => void prisma.$disconnect());

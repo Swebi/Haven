@@ -6,9 +6,12 @@ import { monthParam } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
 import {
+  enqueueRelink,
   enqueueUserSync,
+  relinkJobId,
   syncJobId,
   syncQueue,
+  type RelinkProgress,
   type SyncProgress,
   type SyncResult,
   type SyncUserData,
@@ -63,6 +66,43 @@ async function describe(job: Job | undefined) {
   };
 }
 
+function toRelinkProgress(raw: Job['progress']): RelinkProgress | null {
+  if (typeof raw !== 'object') return null;
+  const p = raw as Partial<RelinkProgress>;
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return { total: n(p.total), scanned: n(p.scanned), linked: n(p.linked), unlinked: n(p.unlinked) };
+}
+
+/** relink-accounts status: real counts only. */
+async function describeRelink(job: Job | undefined) {
+  if (!job) {
+    return { state: 'idle' as const, progress: null, result: null, error: null, finishedAt: null };
+  }
+  const state = toPublicState(await job.getState());
+  return {
+    state,
+    progress: toRelinkProgress(job.progress),
+    result: state === 'completed' ? (job.returnvalue as RelinkProgress) : null,
+    error: state === 'failed' ? job.failedReason : null,
+    finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
+  };
+}
+
+async function requireHealthyGmail(userId: string): Promise<void> {
+  const account = await prisma.googleAccount.findUnique({
+    where: { userId },
+    select: { status: true },
+  });
+  if (!account) throw new HttpError(409, 'Connect Gmail before syncing.', 'not_connected');
+  if (account.status === 'NEEDS_RECONNECT') {
+    throw new HttpError(
+      409,
+      'Gmail access expired. Reconnect Gmail to sync again.',
+      'needs_reconnect',
+    );
+  }
+}
+
 const currentMonth = () => new Date().toISOString().slice(0, 7);
 
 const syncBody = z
@@ -78,18 +118,7 @@ export const syncRouter = Router();
 syncRouter.post('/', async (req, res) => {
   const { id } = currentUser(req);
   const month = syncBody.parse(req.body)?.month ?? null;
-  const account = await prisma.googleAccount.findUnique({
-    where: { userId: id },
-    select: { status: true },
-  });
-  if (!account) throw new HttpError(409, 'Connect Gmail before syncing.', 'not_connected');
-  if (account.status === 'NEEDS_RECONNECT') {
-    throw new HttpError(
-      409,
-      'Gmail access expired. Reconnect Gmail to sync again.',
-      'needs_reconnect',
-    );
-  }
+  await requireHealthyGmail(id);
   const { job, alreadyQueued } = await enqueueUserSync(id, month);
   res.status(alreadyQueued ? 200 : 202).json({ ...(await describe(job)), alreadyQueued });
 });
@@ -97,4 +126,17 @@ syncRouter.post('/', async (req, res) => {
 syncRouter.get('/status', async (req, res) => {
   const { id } = currentUser(req);
   res.json(await describe(await syncQueue.getJob(syncJobId(id))));
+});
+
+/** Re-read old emails to link payments to their account or card. One job per user at a time. */
+syncRouter.post('/relink', async (req, res) => {
+  const { id } = currentUser(req);
+  await requireHealthyGmail(id);
+  const { job, alreadyQueued } = await enqueueRelink(id);
+  res.status(alreadyQueued ? 200 : 202).json({ ...(await describeRelink(job)), alreadyQueued });
+});
+
+syncRouter.get('/relink/status', async (req, res) => {
+  const { id } = currentUser(req);
+  res.json(await describeRelink(await syncQueue.getJob(relinkJobId(id))));
 });

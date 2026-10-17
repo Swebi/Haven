@@ -41,11 +41,13 @@ interface Row {
 /**
  * One row per calendar month from `from` to `to` (inclusive, YYYY-MM, oldest first),
  * zero-filled for months without payments. One grouped query over generate_series.
+ * With `accountId`, only payments from that account or card count.
  */
 export async function cashflowByMonth(
   userId: string,
   from: string,
   to: string,
+  accountId: string | null = null,
 ): Promise<CashflowMonth[]> {
   const start = toDateOnly(monthRange(from).gte);
   const end = toDateOnly(monthRange(to).lt);
@@ -62,6 +64,7 @@ export async function cashflowByMonth(
       WHERE t."userId" = ${userId}
         AND t."txnDate" >= ${start}::date
         AND t."txnDate" < ${end}::date
+        AND (${accountId}::text IS NULL OR t."accountId" = ${accountId}::text)
         AND COALESCE(g.kind, c.kind) IS DISTINCT FROM 'MOVEMENT'::"CategoryKind"
     )
     SELECT to_char(months.first_day, 'YYYY-MM') AS month,
@@ -95,8 +98,12 @@ export async function cashflowByMonth(
 }
 
 /** One month's cash flow (zero-filled). */
-export async function cashflowForMonth(userId: string, month: string): Promise<CashflowMonth> {
-  const [row] = await cashflowByMonth(userId, month, month);
+export async function cashflowForMonth(
+  userId: string,
+  month: string,
+  accountId: string | null = null,
+): Promise<CashflowMonth> {
+  const [row] = await cashflowByMonth(userId, month, month, accountId);
   if (!row) throw new Error(`cashflowByMonth returned no row for ${month}`);
   return row;
 }

@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { HttpError } from '../lib/errors.js';
+import { redactSensitive } from '../parsers/index.js';
 
 export function errorHandler(
   err: unknown,
@@ -29,7 +30,10 @@ export function errorHandler(
       .json({ error: { code: 'invalid_json', message: 'Request body is not valid JSON.' } });
     return;
   }
-  console.error('Unhandled error:', err instanceof Error ? err.stack : err);
+  console.error(
+    'Unhandled error:',
+    redactSensitive(err instanceof Error ? (err.stack ?? err.message) : String(err)),
+  );
   res
     .status(500)
     .json({ error: { code: 'internal', message: 'Something went wrong on the server.' } });

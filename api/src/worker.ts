@@ -1,26 +1,32 @@
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import { env } from './env.js';
 import { prisma } from './lib/prisma.js';
+import { redactSensitive } from './parsers/index.js';
 import { redisConnection } from './queue/connection.js';
+import { runRelink } from './queue/relink-job.js';
 import { enqueueAllActiveUsers, runUserSync } from './queue/sync-job.js';
 import {
+  RELINK_JOB,
   SYNC_ALL_JOB,
   SYNC_QUEUE,
   SYNC_SCHEDULER_ID,
   SYNC_USER_JOB,
   enqueueUserSync,
   syncQueue,
+  type RelinkData,
   type SyncJobData,
-  type SyncResult,
+  type SyncJobResult,
   type SyncUserData,
 } from './queue/sync-queue.js';
 
-const worker = new Worker<SyncJobData, SyncResult | { enqueued: number }>(
+const worker = new Worker<SyncJobData, SyncJobResult>(
   SYNC_QUEUE,
   async (job) => {
     switch (job.name) {
       case SYNC_USER_JOB:
         return runUserSync(job as Job<SyncUserData>);
+      case RELINK_JOB:
+        return runRelink(job as Job<RelinkData>);
       case SYNC_ALL_JOB:
         return enqueueAllActiveUsers((userId) => enqueueUserSync(userId));
       default:
@@ -36,11 +42,11 @@ worker.on('completed', (job) => {
 });
 worker.on('failed', (job, err) => {
   console.warn(
-    `[sync] ${job?.name ?? 'job'} ${job?.id ?? ''} failed (attempt ${job?.attemptsMade ?? 0}): ${err.message}`,
+    `[sync] ${job?.name ?? 'job'} ${job?.id ?? ''} failed (attempt ${job?.attemptsMade ?? 0}): ${redactSensitive(err.message)}`,
   );
 });
 worker.on('error', (err) => {
-  console.error('[sync] worker error:', err.message);
+  console.error('[sync] worker error:', redactSensitive(err.message));
 });
 
 await syncQueue.upsertJobScheduler(

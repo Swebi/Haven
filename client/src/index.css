@@ -49,6 +49,11 @@
   --ring: var(--brand);
   --radius: 0.5rem;
 
+  /* Bank logo chip: the same warm cream in BOTH themes, so official logo colours keep their
+     contrast. Deliberately not overridden in .dark. Never place a logo on the dark background. */
+  --logo-chip: #f4f0e6;
+  --logo-chip-ink: #1f1b15;
+
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 320ms;
@@ -89,6 +94,8 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-hairline: var(--hairline);
+  --color-logo-chip: var(--logo-chip);
+  --color-logo-chip-ink: var(--logo-chip-ink);
   --color-neutral-dot: var(--neutral-dot);
   --color-danger: var(--danger);
   --color-currency: var(--currency);

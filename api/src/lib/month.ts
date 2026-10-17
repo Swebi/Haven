@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Optional ?accountId= filter. Queries stay scoped by userId, so a foreign id matches nothing. */
+export const accountIdParam = z.string().min(1).max(64).optional();
+
 export const monthParam = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must look like YYYY-MM.');

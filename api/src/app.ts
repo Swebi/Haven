@@ -9,6 +9,7 @@ import { requireAuth } from './middleware/auth.js';
 import { basicAuth } from './middleware/basicAuth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { syncQueue } from './queue/sync-queue.js';
+import { accountsRouter } from './routes/accounts.js';
 import { authRouter } from './routes/auth.js';
 import { categoriesRouter } from './routes/categories.js';
 import { googleCallbackRouter, googleRouter } from './routes/google.js';
@@ -48,6 +49,7 @@ export function createApp(): express.Express {
   api.use('/stats', statsRouter);
   api.use('/categories', categoriesRouter);
   api.use('/overview', overviewRouter);
+  api.use('/accounts', accountsRouter);
   api.use(dataRouter);
   api.use(() => {
     throw notFound('No such API route.');

@@ -18,6 +18,8 @@ interface Props {
   error: string | null;
   onRetry: () => void;
   onSelect: (month: string) => void;
+  /** The accounts and cards row, under the stats and chart. */
+  children?: ReactNode;
 }
 
 const isZero = (amount: string) => /^-?0+(\.0+)?$/.test(amount);
@@ -27,7 +29,7 @@ const MINUS = String.fromCharCode(0x2212);
  * 01 overview: in, out and net for the selected month, next to six months of bars. "out" is
  * the summary's "spent" for the same month; both come from the API's one cash-flow function.
  */
-export function OverviewSection({ month, overview, error, onRetry, onSelect }: Props) {
+export function OverviewSection({ month, overview, error, onRetry, onSelect, children }: Props) {
   const window = overview?.window ?? null;
   const inWindow = window?.some((m) => m.month === month) ?? false;
   // A month inside the window already has its row (the same computation), so the stats move
@@ -119,6 +121,7 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect }: P
           </div>
         </div>
       )}
+      {children}
     </section>
   );
 }

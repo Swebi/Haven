@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { maskLast4 } from '@/lib/banks';
 import { forDirection, type Catalog } from '@/lib/categories';
 import { formatAmount, formatDay } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
@@ -116,6 +117,9 @@ export function TransactionList({
                     title={t.vpa}
                   >
                     {t.vpa}
+                    {t.account && !t.vpa.endsWith(t.account.last4) && (
+                      <> · {maskLast4(t.account.last4)}</>
+                    )}
                   </span>
                 </span>
                 <span

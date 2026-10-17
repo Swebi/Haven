@@ -1,5 +1,6 @@
 import { toMerchantKey } from '../lib/text.js';
 import { normalizeAmount, parseDmy } from './dates.js';
+import { sanitizeLast4 } from './sanitize.js';
 import type { Parser } from './types.js';
 
 /*
@@ -11,7 +12,7 @@ import type { Parser } from './types.js';
 const PATTERN = new RegExp(
   [
     String.raw`Rs\.?\s?(?<amount>\d[\d,]*(?:\.\d{1,2})?)`,
-    String.raw`\s(?:is|has been)\sdebited\sfrom\syour\saccount\sending\s(?<last4>\d{4})`,
+    String.raw`\s(?:is|has been)\sdebited\sfrom\syour\saccount\sending\s(?<account>[X*x]*\d+)`,
     String.raw`\stowards\sVPA\s(?<vpa>\S+)`,
     String.raw`\s\((?<merchant>[^)]*?)\)`,
     String.raw`\son\s(?<dd>\d{2})-(?<mm>\d{2})-(?<yy>\d{2}|\d{4})\.?`,
@@ -26,18 +27,21 @@ export const hdfcUpiDebit: Parser = {
     const groups = PATTERN.exec(text)?.groups;
     if (!groups) return null;
 
-    const { amount, last4, vpa, merchant, dd, mm, yy, ref } = groups;
-    if (!amount || !last4 || !vpa || !merchant || !dd || !mm || !yy) return null;
+    const { amount, account, vpa, merchant, dd, mm, yy, ref } = groups;
+    if (!amount || !vpa || !merchant || !dd || !mm || !yy) return null;
 
     const txnDate = parseDmy(dd, mm, yy);
     const normalizedAmount = normalizeAmount(amount);
     const cleanMerchant = merchant.trim();
+    const last4 = sanitizeLast4(account);
     if (!txnDate || !normalizedAmount || !cleanMerchant) return null;
 
     return {
       direction: 'DEBIT',
       amount: normalizedAmount,
-      accountLast4: last4,
+      bank: 'hdfc',
+      instrument: 'ACCOUNT',
+      last4,
       vpa,
       merchant: cleanMerchant,
       merchantKey: toMerchantKey(cleanMerchant),

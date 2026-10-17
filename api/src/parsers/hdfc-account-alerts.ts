@@ -1,5 +1,6 @@
 import { toMerchantKey } from '../lib/text.js';
 import { normalizeAmount, parseDmy, parseDmyMonthName } from './dates.js';
+import { sanitizeLast4 } from './sanitize.js';
 import type { Direction, ParsedTransaction, Parser } from './types.js';
 
 /*
@@ -32,7 +33,7 @@ const TEMPLATES: readonly Template[] = [
   {
     direction: 'CREDIT',
     pattern: new RegExp(
-      String.raw`amount\scredited/received\sis\s${AMOUNT}\sin\syour\saccount\sX*(?<last4>\d{4})` +
+      String.raw`amount\scredited/received\sis\s${AMOUNT}\sin\syour\saccount\s(?<account>[X*x]*\d+)` +
         String.raw`\son\s${DATE_MON}\son\saccount\sof\s(?<narration>.+?)\sYour\sA/c\sis\sat`,
       'i',
     ),
@@ -40,7 +41,7 @@ const TEMPLATES: readonly Template[] = [
   {
     direction: 'DEBIT',
     pattern: new RegExp(
-      String.raw`amount\sdebited/drawn\sis\s${AMOUNT}\sfrom\syour\saccount\sX*(?<last4>\d{4})` +
+      String.raw`amount\sdebited/drawn\sis\s${AMOUNT}\sfrom\syour\saccount\s(?<account>[X*x]*\d+)` +
         String.raw`\son\s${DATE_MON}\son\saccount\sof\s(?<narration>.+?)\sYour\sA/c\sis\sat`,
       'i',
     ),
@@ -48,7 +49,7 @@ const TEMPLATES: readonly Template[] = [
   {
     direction: 'CREDIT',
     pattern: new RegExp(
-      String.raw`${AMOUNT}\shas\sbeen\ssuccessfully\sadded\sto\syour\saccount\sending\sX*(?<last4>\d{4})` +
+      String.raw`${AMOUNT}\shas\sbeen\ssuccessfully\sadded\sto\syour\saccount\sending\s(?<account>[X*x]*\d+)` +
         String.raw`\sfrom\s(?<narration>.+?)\son\s${DATE_MON}`,
       'i',
     ),
@@ -56,7 +57,7 @@ const TEMPLATES: readonly Template[] = [
   {
     direction: 'DEBIT',
     pattern: new RegExp(
-      String.raw`${AMOUNT}\sis\sdebited\sfrom\syour\saccount\sending\sX*(?<last4>\d{4})` +
+      String.raw`${AMOUNT}\sis\sdebited\sfrom\syour\saccount\sending\s(?<account>[X*x]*\d+)` +
         String.raw`\sand\scredited\sto\s(?<narration>.+?)\son\s${DATE_MON}`,
       'i',
     ),
@@ -64,23 +65,30 @@ const TEMPLATES: readonly Template[] = [
   {
     direction: 'DEBIT',
     pattern: new RegExp(
-      String.raw`Your\sA/c\sx+(?<last4>\d{4})\sis\sdebited\sfor\sINR\s(?<amount>\d[\d,]*(?:\.\d{1,2})?)` +
-        String.raw`\son\s${DATE_NUM}\sand\sA/c\sx+(?<other>\d{4})\sis\scredited\.\s\(IMPS\sRef\sNo\.\s(?<ref>\d{6,})\)`,
+      String.raw`Your\sA/c\s(?<account>[X*x]*\d+)\sis\sdebited\sfor\sINR\s(?<amount>\d[\d,]*(?:\.\d{1,2})?)` +
+        String.raw`\son\s${DATE_NUM}\sand\sA/c\s(?<other>[X*x]*\d+)\sis\scredited\.\s\(IMPS\sRef\sNo\.\s(?<ref>\d{6,})\)`,
       'i',
     ),
   },
 ];
 
-const UPI_NARRATION = /^UPI-(?<ref>\d{6,})-.*-X*(?<last4>\d{4})$/i;
+const UPI_NARRATION = /^UPI-(?<ref>\d{6,})-.*-(?<payee>[X*x]*\d+)$/i;
 
 function counterparty(narration: string): { merchant: string; upiRef: string | null } {
   const upi = UPI_NARRATION.exec(narration)?.groups;
-  if (upi?.ref && upi.last4) {
-    return { merchant: `account ending ${upi.last4}`, upiRef: upi.ref };
+  const payee = sanitizeLast4(upi?.payee);
+  if (upi?.ref && payee) {
+    return { merchant: `account ending ${payee}`, upiRef: upi.ref };
   }
   const name = (narration.split('-').pop() ?? '').trim();
-  const masked = /^[X\d]+$/i.test(name);
-  return { merchant: masked ? `account ending ${name.slice(-4)}` : name, upiRef: null };
+  // A masked account number as the payee: keep only its last 4 digits.
+  const masked = /^[X*\d]+$/i.test(name);
+  if (!masked) return { merchant: name, upiRef: null };
+  const payeeLast4 = sanitizeLast4(name);
+  return {
+    merchant: payeeLast4 ? `account ending ${payeeLast4}` : 'unknown account',
+    upiRef: null,
+  };
 }
 
 export const hdfcAccountAlerts: Parser = {
@@ -90,22 +98,25 @@ export const hdfcAccountAlerts: Parser = {
       const groups = pattern.exec(text)?.groups;
       if (!groups) continue;
 
-      const { amount, last4, narration, dd, mon, mm, yy, yyyy, other, ref } = groups;
-      if (!amount || !last4 || !dd) continue;
+      const { amount, account, narration, dd, mon, mm, yy, yyyy, other, ref } = groups;
+      if (!amount || !dd) continue;
+      const last4 = sanitizeLast4(account);
 
       const txnDate =
         mon && yyyy ? parseDmyMonthName(dd, mon, yyyy) : mm && yy ? parseDmy(dd, mm, yy) : null;
       const normalizedAmount = normalizeAmount(amount);
       const party = narration
         ? counterparty(narration.trim())
-        : { merchant: `account ending ${other ?? ''}`, upiRef: ref ?? null };
+        : { merchant: `account ending ${sanitizeLast4(other) ?? ''}`.trim(), upiRef: ref ?? null };
       if (!txnDate || !normalizedAmount || !party.merchant) continue;
 
       return {
         direction,
         amount: normalizedAmount,
-        accountLast4: last4,
-        vpa: `account ending ${last4}`,
+        bank: 'hdfc',
+        instrument: 'ACCOUNT',
+        last4,
+        vpa: last4 ? `account ending ${last4}` : 'bank account',
         merchant: party.merchant,
         merchantKey: toMerchantKey(party.merchant),
         txnDate,

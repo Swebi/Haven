@@ -7,6 +7,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/compone
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { api } from '@/lib/api';
+import { KIND_LABEL, bankFor, maskLast4 } from '@/lib/banks';
 import { toRef, type Catalog, type FlatCategory } from '@/lib/categories';
 import { formatAmount, formatDay, plural } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
@@ -306,7 +307,15 @@ function SheetBody({
                     <Detail label="merchant" value={t.merchant} />
                     <Detail label="vpa" value={t.vpa} />
                     <Detail label="upi ref" value={t.upiRef ?? 'none'} />
-                    <Detail label="account" value={`xx${t.accountLast4}`} last />
+                    <Detail
+                      label="paid from"
+                      value={
+                        t.account
+                          ? `${bankFor(t.account.bank).shortName} ${KIND_LABEL[t.account.kind]} ${maskLast4(t.account.last4)}`
+                          : 'not linked'
+                      }
+                      last
+                    />
                   </motion.dl>
                 )}
               </AnimatePresence>

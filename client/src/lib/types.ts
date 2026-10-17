@@ -12,7 +12,9 @@ export interface Transaction {
   direction: 'DEBIT' | 'CREDIT';
   /** Two-decimal string, e.g. "1250.50". Never parsed into a float for math. */
   amount: string;
-  accountLast4: string;
+  /** The account or card the payment came from. Null when its alert carried no last 4. */
+  accountId: string | null;
+  account: AccountRef | null;
   vpa: string;
   upiRef: string | null;
   merchant: string;
@@ -24,6 +26,27 @@ export interface Transaction {
   categoryId: string | null;
   category: CategoryRef | null;
   taggedBy: TaggedBy | null;
+}
+
+export type AccountKind = 'ACCOUNT' | 'CREDIT_CARD' | 'DEBIT_CARD';
+
+/** A bank account or card. Only ever its last 4 digits: never a full number. */
+export interface AccountRef {
+  id: string;
+  /** Bank id, e.g. "hdfc". Display names and logos are in lib/banks.ts. */
+  bank: string;
+  kind: AccountKind;
+  /** Exactly 4 digits. */
+  last4: string;
+  nickname: string | null;
+}
+
+/** One row of GET /api/accounts. */
+export interface Account extends AccountRef {
+  paymentCount: number;
+  /** YYYY-MM-DD, null when nothing is linked yet. */
+  firstPaymentDate: string | null;
+  lastPaymentDate: string | null;
 }
 
 export type CategoryKind = 'EXPENSE' | 'MOVEMENT' | 'INCOME';
@@ -161,4 +184,21 @@ export interface Overview {
   window: CashflowMonth[];
   /** The selected month, also when it is older than the window. */
   selected: CashflowMonth;
+}
+
+/** relink-accounts counts, reported by the worker. */
+export interface RelinkProgress {
+  total: number;
+  scanned: number;
+  linked: number;
+  /** Payments whose email carries no last 4. */
+  unlinked: number;
+}
+
+export interface RelinkStatus {
+  state: SyncState;
+  progress: RelinkProgress | null;
+  result: RelinkProgress | null;
+  error: string | null;
+  finishedAt: string | null;
 }

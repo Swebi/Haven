@@ -12,12 +12,8 @@ interface Props {
   onSelect: (month: string) => void;
 }
 
-/**
- * No value axis labels: exact values come from the tooltip and the line under the chart. The
- * value axis still lays out 2 to 3 faint grid lines. The vendored chart merges `yAxis` from
- * chartOptions into its own value axis (a HAVEN change).
- */
-const CHART_OPTIONS = { yAxis: { splitNumber: 2 } };
+/** Value axis ticks in compact Indian notation: ₹0, ₹20K, ₹1L, ₹1.2L, ₹1Cr. */
+const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** "-1380.00" -> "−₹1,380.00", "4210.00" -> "+₹4,210.00". Exact strings, no float. */
 function signedRupees(amount: string): string {
@@ -71,7 +67,13 @@ export default function OverviewChart({ window, highlight, onSelect }: Props) {
             : formatMonthAbbr(value)
         }
       />,
-      // The series dots in the line under the chart are its legend.
+      // Scale markers, not figures: the exact values are in the tooltip and the stat row.
+      <EChartsBarChart.YAxis
+        key="y"
+        hideDots
+        tickFormatter={(value) => `₹${compact.format(Number(value))}`}
+      />,
+      <EChartsBarChart.Legend key="legend" variant="circle" align="left" verticalAlign="top" />,
       <EChartsBarChart.Tooltip
         key="tooltip"
         roundness="md"
@@ -97,7 +99,6 @@ export default function OverviewChart({ window, highlight, onSelect }: Props) {
     <EChartsBarChart
       data={rows}
       config={OVERVIEW_CHART_CONFIG}
-      chartOptions={CHART_OPTIONS}
       xDataKey="month"
       className="text-muted-foreground h-full w-full font-mono"
       barRadius={2}

@@ -1,11 +1,9 @@
 import { Component, lazy, Suspense, type ReactNode } from 'react';
-import { formatAmount, formatMonthAbbr, formatMonthShort } from '@/lib/format';
-import { SERIES_DOT } from '@/lib/chartTheme';
+import { formatAmount, formatMonthShort } from '@/lib/format';
 import type { CashflowMonth, Overview } from '@/lib/types';
-import { cn } from '@/lib/utils';
-import { AmountCountUp } from './CountUp';
 import { SectionLabel } from './SectionLabel';
 import { Skeleton } from './Skeleton';
+import { StatRow } from './StatRow';
 import { InlineError } from './SummarySection';
 
 // echarts is large: the chart chunk loads after the first paint, behind a skeleton.
@@ -23,10 +21,9 @@ interface Props {
 }
 
 const isZero = (amount: string) => /^-?0+(\.0+)?$/.test(amount);
-const MINUS = String.fromCharCode(0x2212);
 
 /**
- * 01 overview: six months of in and out bars, and under them one quiet line with the selected
+ * 01 overview: six months of in and out bars, and under them the stat row with the selected
  * month's in, out and net. "out" is the summary's "spent" for the same month; both come from
  * the API's one cash-flow function.
  */
@@ -79,81 +76,14 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
               </figure>
             )}
             {stats ? (
-              <MonthLine stats={stats} dimmed={!settled} />
+              <StatRow stats={stats} dimmed={!settled} />
             ) : (
-              <Skeleton className="mt-3 h-4 w-full max-w-md" />
+              <Skeleton className="mt-4 h-16 w-full" />
             )}
           </div>
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * "oct · in ₹75,131.70 · out ₹33,110.08 · net +₹42,021.62". The dots before in and out are
- * the chart's legend. Each segment stays whole, so a narrow screen wraps between segments.
- */
-function MonthLine({ stats, dimmed }: { stats: CashflowMonth; dimmed: boolean }) {
-  const negative = stats.net.startsWith('-');
-  const positive = !negative && !isZero(stats.net);
-
-  return (
-    <p
-      className={cn(
-        'mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs transition-opacity duration-200',
-        dimmed && 'opacity-60',
-      )}
-    >
-      <span className="text-muted-foreground">{formatMonthAbbr(stats.month)}</span>
-      <Sep />
-      <Figure label="in" dot={SERIES_DOT.incoming} amount={stats.incoming} />
-      <Sep />
-      <Figure label="out" dot={SERIES_DOT.outgoing} amount={stats.outgoing} />
-      <Sep />
-      <Figure
-        label="net"
-        sign={positive ? <span className="text-brand">+</span> : negative ? MINUS : null}
-        amount={stats.net.replace(/^-/, '')}
-      />
-    </p>
-  );
-}
-
-function Sep() {
-  return (
-    <span aria-hidden="true" className="text-muted-foreground">
-      ·
-    </span>
-  );
-}
-
-function Figure({
-  label,
-  dot,
-  sign = null,
-  amount,
-}: {
-  label: string;
-  dot?: string;
-  sign?: ReactNode;
-  amount: string;
-}) {
-  return (
-    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-      {dot && (
-        <span
-          aria-hidden="true"
-          className={cn('size-1.5 shrink-0 self-center rounded-full', dot)}
-        />
-      )}
-      <span className="text-muted-foreground">{label}</span>
-      <span className="tabular-nums">
-        {sign}
-        <span className="text-currency">₹</span>
-        <AmountCountUp amount={amount} rollIn={false} />
-      </span>
-    </span>
   );
 }
 

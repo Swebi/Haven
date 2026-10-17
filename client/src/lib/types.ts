@@ -170,6 +170,9 @@ export interface CashflowMonth {
   outgoing: string;
   /** incoming - outgoing, may start with "-". */
   net: string;
+  /** Payments behind incoming / outgoing (MOVEMENT excluded, like the amounts). */
+  incomingCount: number;
+  outgoingCount: number;
 }
 
 export interface Overview {

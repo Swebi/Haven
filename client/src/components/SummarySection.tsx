@@ -134,25 +134,30 @@ export function SummarySection({
                         <button
                           type="button"
                           onClick={onShowUntagged}
-                          aria-label={`Untagged, ₹${formatAmount(untagged.total)}. Show only untagged payments`}
+                          aria-label={`untagged, ₹${formatAmount(untagged.total)}. Show only payments without a category`}
                           className={cn(
                             ROW,
                             'group focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px]',
                           )}
                         >
-                          <span className="flex min-w-0 items-center gap-2 text-sm">
+                          {/* Unassigned, not an alert: muted ink, a dashed bar, no accent. */}
+                          <span className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
                             <span className="grid size-[18px] shrink-0 place-items-center">
-                              <Dot tone="accent" />
+                              <span
+                                aria-hidden="true"
+                                className="border-neutral-dot size-2.5 rounded-full border border-dashed"
+                              />
                             </span>
-                            <span className="text-muted-foreground group-hover:text-foreground truncate transition-colors">
-                              Untagged
+                            <span className="truncate decoration-1 underline-offset-4 group-hover:underline">
+                              untagged
                             </span>
                           </span>
-                          <Bar
+                          <DashedBar
                             ratio={share(untagged.total, summary.spend[0]?.total ?? untagged.total)}
-                            tone="brand"
                           />
-                          <Amount value={untagged.total} />
+                          <span className="text-muted-foreground">
+                            <Amount value={untagged.total} />
+                          </span>
                         </button>
                       </li>
                     )}
@@ -191,16 +196,33 @@ export function SummarySection({
   );
 }
 
-function Bar({ ratio, tone }: { ratio: number; tone: 'ink' | 'brand' | 'muted' }) {
+function Bar({ ratio, tone }: { ratio: number; tone: 'ink' | 'muted' }) {
   return (
     <span className="bg-hairline h-px" aria-hidden="true">
       <motion.span
         className={cn(
           'block h-px origin-left',
-          tone === 'brand' ? 'bg-brand' : tone === 'muted' ? 'bg-neutral-dot' : 'bg-foreground',
+          tone === 'muted' ? 'bg-neutral-dot' : 'bg-foreground',
         )}
         initial={{ scaleX: 0 }}
         animate={{ scaleX: ratio }}
+        transition={SPRING}
+      />
+    </span>
+  );
+}
+
+/**
+ * The untagged share as a dashed hairline (unassigned money). It is revealed with a clip, not
+ * scaleX, so the dashes keep their length.
+ */
+function DashedBar({ ratio }: { ratio: number }) {
+  return (
+    <span className="h-px" aria-hidden="true">
+      <motion.span
+        className="border-neutral-dot block border-t border-dashed"
+        initial={{ clipPath: 'inset(0 100% 0 0)' }}
+        animate={{ clipPath: `inset(0 ${((1 - ratio) * 100).toFixed(2)}% 0 0)` }}
         transition={SPRING}
       />
     </span>

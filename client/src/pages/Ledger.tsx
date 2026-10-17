@@ -25,6 +25,7 @@ import { useSync } from '@/hooks/useSync';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { accountLabel, maskLast4 } from '@/lib/banks';
 import { buildCatalog } from '@/lib/categories';
+import { cn } from '@/lib/utils';
 import { currentMonth, formatMonth, isMonth, plural } from '@/lib/format';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { X } from 'lucide-react';
@@ -517,18 +518,26 @@ export function Ledger() {
                         {plural(paymentCount, 'payment')}
                       </span>
                     )}
-                    <Button
-                      variant={untaggedOnly ? 'default' : 'outline'}
-                      size="xs"
-                      className="px-3"
-                      aria-pressed={untaggedOnly}
-                      onClick={() => {
-                        updateParams({ untagged: untaggedOnly ? null : '1' });
-                      }}
-                    >
-                      {!untaggedOnly && untaggedCount > 0 && <Dot tone="accent" />}
-                      only untagged <span className="tabular-nums">({untaggedCount})</span>
-                    </Button>
+                    {/* Neutral at rest; sage only while the filter is on. Hidden when nothing is
+                        untagged (kept while on, so the filter can always be turned off). */}
+                    {(untaggedCount > 0 || untaggedOnly) && (
+                      <Button
+                        variant={untaggedOnly ? 'default' : 'outline'}
+                        size="xs"
+                        className="px-3"
+                        aria-pressed={untaggedOnly}
+                        onClick={() => {
+                          updateParams({ untagged: untaggedOnly ? null : '1' });
+                        }}
+                      >
+                        only untagged{' '}
+                        <span
+                          className={cn('tabular-nums', !untaggedOnly && 'text-muted-foreground')}
+                        >
+                          ({untaggedCount})
+                        </span>
+                      </Button>
+                    )}
                   </div>
                 }
               >

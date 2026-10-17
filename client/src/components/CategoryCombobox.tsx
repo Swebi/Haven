@@ -1,3 +1,5 @@
+import { Plus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { forwardRef, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Command,
@@ -15,8 +17,8 @@ import {
   type FlatCategory,
 } from '@/lib/categories';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
+import { DURATION, EASE_OUT } from '@/lib/motion';
 import { cn } from '@/lib/utils';
-import { Dot } from './Dot';
 import { CategoryIcon } from './icons/CategoryIcon';
 import { CreateCategoryForm, type NewCategoryInput } from './CreateCategoryForm';
 
@@ -133,29 +135,47 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
           aria-label={
             tagged
               ? `Category for ${transaction.merchant}: ${current.group ? `${current.group.name}, ` : ''}${current.name}. Press Enter to change.`
-              : `${transaction.merchant} is untagged. Press Enter or start typing to tag it.`
+              : `No category for ${transaction.merchant}. Press Enter or start typing to add one.`
           }
           className={cn(
             'group flex h-8 w-full min-w-0 items-center gap-2 rounded-full px-2.5 text-left text-sm outline-none',
             'hover:bg-muted focus-visible:ring-ring/50 data-[state=open]:bg-muted focus-visible:ring-[3px]',
           )}
         >
-          {tagged ? (
-            <>
-              <CategoryIcon icon={current.icon} size={15} />
-              <span className="min-w-0 truncate font-mono text-xs">{current.name}</span>
-              {current.group && (
-                <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-[11px] lg:inline">
-                  {current.group.name}
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              <Dot tone="accent" />
-              <span className="text-muted-foreground font-mono text-xs">untagged</span>
-            </>
-          )}
+          {/* No category is a quiet state: a faint dashed "+" chip that says "add category" only
+              on row hover or focus. Tagging morphs it into the category (crossfade). */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {tagged ? (
+              <motion.span
+                key={current.id}
+                className="flex min-w-0 items-center gap-2"
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: DURATION.base, ease: EASE_OUT }}
+              >
+                <CategoryIcon icon={current.icon} size={15} />
+                <span className="min-w-0 truncate font-mono text-xs">{current.name}</span>
+                {current.group && (
+                  <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-[11px] lg:inline">
+                    {current.group.name}
+                  </span>
+                )}
+              </motion.span>
+            ) : (
+              <motion.span
+                key="none"
+                className="add-chip text-muted-foreground border-neutral-dot/60 inline-flex h-6 items-center rounded-full border border-dashed px-1.5 font-mono text-[11px]"
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: DURATION.base, ease: EASE_OUT }}
+              >
+                <Plus aria-hidden="true" className="size-3 shrink-0" strokeWidth={1.5} />
+                <span className="add-chip-label">add category</span>
+              </motion.span>
+            )}
+          </AnimatePresence>
           {transaction.taggedBy === 'RULE' && (
             <span
               className="text-muted-foreground font-mono text-[10px] tracking-wide"

@@ -102,3 +102,42 @@ export function relativeTime(iso: string, now: number): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** Short words that stay lowercase inside a title-cased vendor name (never the first word). */
+const SMALL_WORDS = new Set(['and', 'of', 'the', 'a', 'an', 'in', 'on', 'for', 'to', 'at', 'by']);
+/** Acronyms that stay uppercase when an ALL-CAPS vendor name is title-cased. */
+const ACRONYMS = new Set([
+  'UPI',
+  'ATM',
+  'HDFC',
+  'SBI',
+  'ICICI',
+  'IRCTC',
+  'KFC',
+  'LIC',
+  'NEFT',
+  'IMPS',
+]);
+
+/**
+ * Vendor names are content, so they read in proper case. Display only: the stored `merchant`
+ * and `merchantKey` never change. "AMAZON PAY" -> "Amazon Pay", "BANK OF INDIA" -> "Bank of
+ * India", "UPI ATM" stays. A name that already has lowercase letters is left alone.
+ */
+export function formatVendor(name: string): string {
+  if (!/[A-Z]/.test(name) || /[a-z]/.test(name)) return name;
+  return name
+    .split(/(\s+)/)
+    .map((part, i) => {
+      if (/^\s+$/.test(part) || part === '') return part;
+      const bare = part.replace(/[^A-Z0-9]/g, '');
+      if (ACRONYMS.has(bare) || /\d/.test(part)) return part;
+      const lower = part.toLowerCase();
+      if (i > 0 && SMALL_WORDS.has(lower)) return lower;
+      return lower.replace(
+        /(^|[-/(&.])([a-z])/g,
+        (_, sep: string, c: string) => sep + c.toUpperCase(),
+      );
+    })
+    .join('');
+}

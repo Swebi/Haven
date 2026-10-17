@@ -152,7 +152,7 @@ export function CategoryPicker({
               focusItem(tabStop ?? order[0]);
             }
           }}
-          aria-label="Search categories"
+          aria-label="search categories"
           placeholder="search categories"
           className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-10 w-full rounded-full border pr-4 pl-10 text-sm outline-none placeholder:text-transparent focus-visible:ring-[3px]"
         />
@@ -217,7 +217,7 @@ export function CategoryPicker({
       ) : (
         <div
           role="radiogroup"
-          aria-label="Category"
+          aria-label="category"
           onKeyDown={onListKeyDown}
           className="space-y-3"
         >

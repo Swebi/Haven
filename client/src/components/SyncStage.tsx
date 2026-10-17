@@ -52,7 +52,7 @@ export function SyncStage({
       {open && (
         <motion.section
           key="stage"
-          aria-label="Sync"
+          aria-label="sync"
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
@@ -218,7 +218,7 @@ function RelinkBody({
             unlinked <CountUp value={counts.unlinked} />
             {done && done.unlinked > 0 && (
               <span className="mt-1 block normal-case">
-                {done.unlinked === 1 ? 'That email does' : 'Those emails do'} not carry the last 4
+                {done.unlinked === 1 ? 'that email does' : 'those emails do'} not carry the last 4
                 digits of an account or card, so {done.unlinked === 1 ? 'it stays' : 'they stay'}{' '}
                 unlinked.
               </span>
@@ -242,7 +242,7 @@ function FailedBody({
   return (
     <div className="space-y-3" role="alert">
       <p className="text-sm">
-        {mode === 'relink' ? 'The rescan' : 'The sync'} stopped before it finished. Press retry to
+        {mode === 'relink' ? 'the rescan' : 'the sync'} stopped before it finished. press retry to
         run it again.
       </p>
       <p className="text-muted-foreground font-mono text-xs">{error}</p>

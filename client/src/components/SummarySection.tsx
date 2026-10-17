@@ -59,7 +59,7 @@ export function SummarySection({
 
       {error ? (
         <InlineError
-          message={`The summary for ${formatMonth(month)} did not load: ${error}`}
+          message={`the summary for ${formatMonth(month).toLowerCase()} did not load: ${error}`}
           onRetry={onRetry}
         />
       ) : !summary ? (
@@ -75,7 +75,7 @@ export function SummarySection({
             {/* The month is in the picker right above; only the scope is added here. */}
             <p className="label-mono normal-case">
               spent
-              {account && ` · ${bankFor(account.bank).shortName.toLowerCase()} ••${account.last4}`}
+              {account && ` · ${bankFor(account.bank).shortName} ••${account.last4}`}
             </p>
             <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[clamp(3rem,5.6vw,6.5rem)]">
               <span className="text-currency">₹</span>
@@ -116,8 +116,8 @@ export function SummarySection({
             >
               {summary.spend.length === 0 && (untagged?.count ?? 0) === 0 && !hasMovement ? (
                 <p className="text-muted-foreground text-sm">
-                  No debits in {formatMonth(summary.month)}. Pick another month, or rescan this one
-                  from the sync menu.
+                  no debits in {formatMonth(summary.month).toLowerCase()}. pick another month, or
+                  rescan this one from the sync menu.
                 </p>
               ) : (
                 <>
@@ -134,7 +134,7 @@ export function SummarySection({
                         <button
                           type="button"
                           onClick={onShowUntagged}
-                          aria-label={`untagged, ₹${formatAmount(untagged.total)}. Show only payments without a category`}
+                          aria-label={`Untagged, ₹${formatAmount(untagged.total)}. show only payments without a category`}
                           className={cn(
                             ROW,
                             'group focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px]',
@@ -149,7 +149,7 @@ export function SummarySection({
                               />
                             </span>
                             <span className="truncate decoration-1 underline-offset-4 group-hover:underline">
-                              untagged
+                              Untagged
                             </span>
                           </span>
                           <DashedBar

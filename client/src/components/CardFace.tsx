@@ -13,7 +13,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KIND_LABEL, bankFor, maskLast4 } from '@/lib/banks';
 import { DURATION, SPRING } from '@/lib/motion';
 import type { Account } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, FOCUS_RING } from '@/lib/utils';
 import { AccountFacts, RenameControl } from './AccountDetails';
 import type { RadioProps } from './AccountStrip';
 import { BankMark } from './BankMark';
@@ -136,8 +136,6 @@ export function CardFace({
         animate={{ y: selected ? -4 : 0 }}
         transition={SPRING}
       >
-        <SelectionRing show={selected} radius="5.3%" />
-
         <motion.div
           className="relative aspect-[1.586] [transform-style:preserve-3d]"
           animate={{ rotateY: !reduced && flipped ? 180 : 0 }}
@@ -177,7 +175,11 @@ export function CardFace({
               {...radio}
               ref={front}
               onKeyDown={onFrontKeyDown}
-              className="focus-visible:ring-ring/60 absolute inset-0 cursor-pointer rounded-[inherit] outline-none select-none focus-visible:ring-[3px]"
+              // The radio sits inside the face's 1px border, so its outline sits 1px further out.
+              className={cn(
+                FOCUS_RING,
+                'absolute inset-0 cursor-pointer rounded-[inherit] select-none focus-visible:outline-offset-[3px]',
+              )}
             >
               <BankMark bank={a.bank} className="absolute top-[5.5cqw] left-[6cqw]" />
               <span className="text-card-ink-muted absolute top-[6cqw] right-[6cqw] font-mono text-[max(10px,3.4cqw)] lowercase">
@@ -204,12 +206,8 @@ export function CardFace({
             inert={!flipped}
             tabIndex={-1}
             role="group"
-            aria-label={`${bank.name} ${KIND_LABEL[a.kind]} details. Escape to flip back.`}
-            className={cn(
-              faceBase,
-              'focus-visible:ring-ring/60 outline-none focus-visible:ring-[3px]',
-              !reduced && '[transform:rotateY(180deg)]',
-            )}
+            aria-label={`${bank.name} ${KIND_LABEL[a.kind]} details. escape to flip back.`}
+            className={cn(faceBase, FOCUS_RING, !reduced && '[transform:rotateY(180deg)]')}
             style={{ backgroundColor: surface }}
             initial={false}
             animate={{ opacity: reduced && !flipped ? 0 : 1 }}
@@ -237,17 +235,24 @@ export function CardFace({
           </motion.div>
         </motion.div>
 
+        {/* Selection draws over the face's own border (radius 4.5% of the width). After the
+            faces in the DOM, so it paints on top of their opaque surface. */}
+        <SelectionRing show={selected} radius="4.4%" />
+
         {active && (
           <button
             type="button"
             aria-label={
-              flipped ? `Back to the ${KIND_LABEL[a.kind]} front` : `${KIND_LABEL[a.kind]} details`
+              flipped ? `back to the ${KIND_LABEL[a.kind]} front` : `${KIND_LABEL[a.kind]} details`
             }
             aria-expanded={flipped}
             onClick={() => {
               flip(!flipped, false);
             }}
-            className="text-card-ink-muted hover:text-card-ink hover:bg-card-ink/10 focus-visible:ring-ring/60 absolute top-[26cqw] right-[4.5cqw] grid size-7 [transform:translateZ(1px)] place-items-center rounded-full outline-none focus-visible:ring-[3px]"
+            className={cn(
+              'text-card-ink-muted hover:text-card-ink hover:bg-card-ink/10 absolute top-[26cqw] right-[4.5cqw] grid size-7 [transform:translateZ(1px)] place-items-center rounded-full',
+              FOCUS_RING,
+            )}
           >
             {flipped ? (
               <Undo2 className="size-3.5" strokeWidth={1.5} />

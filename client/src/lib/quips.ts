@@ -1,4 +1,4 @@
-import { formatRupees } from '@/lib/format';
+import { formatRupees, formatVendor } from '@/lib/format';
 import type { QuipStats } from '@/lib/types';
 
 /**
@@ -79,7 +79,7 @@ const CONDITIONAL: Quip[] = [
   { text: 'chai money is real money. i see you.', when: known('chai') },
   {
     text: (s) =>
-      `${s.topVendor?.name ?? 'someone'} again. ${s.topVendor?.count ?? 0} times this month.`,
+      `${s.topVendor ? formatVendor(s.topVendor.name) : 'someone'} again. ${s.topVendor?.count ?? 0} times this month.`,
     when: (s) => s.topVendor !== null,
   },
   {
@@ -88,7 +88,7 @@ const CONDITIONAL: Quip[] = [
   },
   {
     text: (s) =>
-      `biggest one this month: ${formatRupees(s.biggest?.amount ?? '0').replace(/\.00$/, '')} to ${s.biggest?.merchant ?? 'someone'}. bold.`,
+      `biggest one this month: ${formatRupees(s.biggest?.amount ?? '0').replace(/\.00$/, '')} to ${s.biggest ? formatVendor(s.biggest.merchant) : 'someone'}. bold.`,
     when: (s) => s.biggest !== null && s.payments >= 5,
   },
   {

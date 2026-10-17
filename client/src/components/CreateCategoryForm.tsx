@@ -55,7 +55,7 @@ export function CreateCategoryForm({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Give the category a name.');
+      setError('give the category a name.');
       return;
     }
     setBusy(true);
@@ -80,7 +80,7 @@ export function CreateCategoryForm({
         }
       }}
       className={cn('space-y-4', className)}
-      aria-label="Create a category"
+      aria-label="create a category"
     >
       <div className="space-y-1.5">
         <label htmlFor="new-category-name" className="label-mono">
@@ -141,7 +141,7 @@ export function CreateCategoryForm({
         />
         <div
           role="radiogroup"
-          aria-label="Icon"
+          aria-label="icon"
           className="grid max-h-36 grid-cols-6 gap-1 overflow-y-auto pt-1"
         >
           {choices.map((c) => {

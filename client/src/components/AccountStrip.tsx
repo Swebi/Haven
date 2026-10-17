@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { bankFor, maskLast4 } from '@/lib/banks';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import type { Account } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, FOCUS_RING } from '@/lib/utils';
 import { AccountFacts, RenameControl } from './AccountDetails';
 import { BankMark } from './BankMark';
 import { HavenMark } from './HavenMark';
@@ -14,8 +14,8 @@ import { SelectionRing } from './SelectionRing';
 /** role="radio", aria-checked, the roving tabIndex and the click, from AccountsBlock. */
 export type RadioProps = HTMLAttributes<HTMLDivElement> & { 'data-radio-key': string };
 
-/** Strip corner radius (rounded-lg) plus the ring's 3px offset. */
-const RING_RADIUS = '11';
+/** The strip's corner radius (rounded-lg, 8px) minus half the 1px selection stroke. */
+const RING_RADIUS = '7.5';
 
 /**
  * A bank account as a slim row on the page surface: the logo chip, the bank in the display
@@ -38,14 +38,20 @@ export function AccountStrip({
   onRename: (id: string, nickname: string | null) => Promise<void>;
 }) {
   const bank = bankFor(a.bank);
-  const name = a.nickname ?? bank.name.toLowerCase();
+  // A name, so proper case ("HDFC Bank"); the kind line under it is a label, so lowercase.
+  const name = a.nickname ?? bank.name;
   const details = (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Details for ${bank.name} bank account ending ${a.last4}`}
-          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 data-[state=open]:text-foreground absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full opacity-0 transition-opacity duration-[var(--dur-fast)] outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
+          aria-label={`details for ${bank.name} bank account ending ${a.last4}`}
+          // Floats over the empty middle, just left of the number: it reserves no space, so
+          // nothing shifts when it fades in on hover or focus. Touch: always shown, smaller.
+          className={cn(
+            'text-muted-foreground hover:text-foreground hover:bg-muted data-[state=open]:text-foreground absolute top-1/2 right-[5.5rem] grid size-7 -translate-y-1/2 place-items-center rounded-full opacity-0 transition-opacity duration-[var(--dur-fast)] group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:size-6 [@media(hover:none)]:opacity-100',
+            FOCUS_RING,
+          )}
         >
           <Info className="size-3.5" strokeWidth={1.5} />
         </button>
@@ -88,21 +94,21 @@ export function AccountStrip({
   );
 }
 
-/** "all accounts": the Haven arches in sage inside a hairline chip. Nothing on the right. */
+/** "All Accounts": the Haven arches in sage inside a hairline chip. Nothing on the right. */
 export function AllAccountsStrip({ selected, radio }: { selected: boolean; radio: RadioProps }) {
   return (
     <StripShell selected={selected} radio={radio} index={0}>
       <span className="border-hairline text-brand grid size-7 shrink-0 place-items-center rounded-[6px] border">
         <HavenMark size={18} />
       </span>
-      <span className="font-display text-sm font-medium">all accounts</span>
+      <span className="font-display text-sm font-medium">All Accounts</span>
     </StripShell>
   );
 }
 
 /**
- * The row itself (the radio), a warm wash on hover, scale 0.99 on press, the drawn sage ring
- * when selected. Rows stagger in once, when the block first mounts; later renders keep them.
+ * The row itself (the radio), a warm wash on hover, scale 0.99 on press, its own border drawn
+ * sage when selected. Rows stagger in once, when the block first mounts; later renders keep them.
  * `aside` (the details button) sits beside the radio, never inside it.
  */
 function StripShell({
@@ -128,8 +134,8 @@ function StripShell({
       <div
         {...radio}
         className={cn(
-          'strip-wash border-hairline focus-visible:ring-ring/50 relative flex h-14 w-full cursor-pointer items-center gap-3 rounded-lg border px-3 transition-transform duration-[var(--dur-fast)] outline-none select-none focus-visible:ring-[3px] active:scale-[0.99] md:h-16',
-          aside && 'pr-11',
+          'strip-wash border-hairline relative flex h-14 w-full cursor-pointer items-center gap-3 rounded-lg border px-4 transition-transform duration-[var(--dur-fast)] select-none active:scale-[0.99] md:h-16',
+          FOCUS_RING,
         )}
       >
         {children}

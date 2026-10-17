@@ -17,6 +17,7 @@ import {
   type FlatCategory,
 } from '@/lib/categories';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
+import { formatVendor } from '@/lib/format';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { CategoryIcon } from './icons/CategoryIcon';
@@ -134,8 +135,8 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
           onKeyDown={onTriggerKeyDown}
           aria-label={
             tagged
-              ? `Category for ${transaction.merchant}: ${current.group ? `${current.group.name}, ` : ''}${current.name}. Press Enter to change.`
-              : `No category for ${transaction.merchant}. Press Enter or start typing to add one.`
+              ? `category for ${formatVendor(transaction.merchant)}: ${current.group ? `${current.group.name}, ` : ''}${current.name}. press enter to change.`
+              : `no category for ${formatVendor(transaction.merchant)}. press enter or start typing to add one.`
           }
           className={cn(
             'group flex h-8 w-full min-w-0 items-center gap-2 rounded-full px-2.5 text-left text-sm outline-none',
@@ -179,7 +180,7 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
           {transaction.taggedBy === 'RULE' && (
             <span
               className="text-muted-foreground font-mono text-[10px] tracking-wide"
-              title="Tagged automatically from an earlier choice for this vendor"
+              title="tagged automatically from an earlier choice for this vendor"
             >
               auto
             </span>
@@ -237,7 +238,7 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
               value={query}
               onValueChange={setQuery}
               placeholder="type a category…"
-              aria-label={`Category for ${transaction.merchant}`}
+              aria-label={`category for ${formatVendor(transaction.merchant)}`}
             />
             <CommandList>
               {trimmed === '' && suggestion && suggestion.node.id !== current?.id && (

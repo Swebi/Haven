@@ -51,7 +51,7 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
         <div className="min-w-0 md:pr-8">{children}</div>
         {error && !overview ? (
           <div className="md:border-hairline min-w-0 md:border-l md:pl-8">
-            <InlineError message={`The overview did not load: ${error}`} onRetry={onRetry} />
+            <InlineError message={`the overview did not load: ${error}`} onRetry={onRetry} />
           </div>
         ) : (
           <div className="md:border-hairline min-w-0 md:border-l md:pl-8">
@@ -60,7 +60,7 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
                 no payments yet. sync to pull your emails.
               </p>
             ) : (
-              <figure aria-label="Money in and out per month for the last 6 months. Use the month picker in the summary section to change the month.">
+              <figure aria-label="money in and out per month for the last 6 months. use the month picker in the summary section to change the month.">
                 <div className="h-56 sm:h-64" aria-hidden="true">
                   <ChartBoundary>
                     <Suspense fallback={<ChartFallback />}>
@@ -107,7 +107,7 @@ class ChartBoundary extends Component<{ children: ReactNode }, { failed: boolean
 /** Same footprint as the chart, so swapping in the real chart never shifts the layout. */
 function ChartFallback() {
   return (
-    <div className="flex h-full items-end gap-3 pt-10 pb-6" role="status" aria-label="Loading">
+    <div className="flex h-full items-end gap-3 pt-10 pb-6" role="status" aria-label="loading">
       {[0.5, 0.7, 0.4, 0.8, 0.6, 0.9].map((h, i) => (
         <Skeleton key={i} className="flex-1" index={i} style={{ height: `${h * 100}%` }} />
       ))}
@@ -119,13 +119,13 @@ function ChartFallback() {
 function ScreenReaderTable({ window }: { window: CashflowMonth[] }) {
   return (
     <table className="sr-only">
-      <caption>Money in and out per month</caption>
+      <caption>money in and out per month</caption>
       <thead>
         <tr>
-          <th scope="col">Month</th>
-          <th scope="col">In</th>
-          <th scope="col">Out</th>
-          <th scope="col">Net</th>
+          <th scope="col">month</th>
+          <th scope="col">in</th>
+          <th scope="col">out</th>
+          <th scope="col">net</th>
         </tr>
       </thead>
       <tbody>

@@ -9,7 +9,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { api } from '@/lib/api';
 import { KIND_LABEL, bankFor, maskLast4 } from '@/lib/banks';
 import { toRef, type Catalog, type FlatCategory } from '@/lib/categories';
-import { formatAmount, formatDay, plural } from '@/lib/format';
+import { formatAmount, formatDay, formatVendor, plural } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -81,7 +81,7 @@ export default function TagSheet(props: Props) {
           className="flex max-h-[88dvh] w-full gap-0 overflow-hidden p-0 sm:max-w-2xl"
         >
           <DialogDescription className="sr-only">
-            Choose a category for {props.transaction.merchant}.
+            choose a category for {formatVendor(props.transaction.merchant)}.
           </DialogDescription>
           {body}
         </DialogContent>
@@ -105,7 +105,7 @@ export default function TagSheet(props: Props) {
         className="max-h-[92dvh] gap-0 overflow-hidden"
       >
         <DrawerDescription className="sr-only">
-          Choose a category for {props.transaction.merchant}.
+          choose a category for {formatVendor(props.transaction.merchant)}.
         </DrawerDescription>
         {body}
       </DrawerContent>
@@ -209,7 +209,7 @@ function SheetBody({
           variant="outline"
           size="icon-sm"
           className="rounded-full"
-          aria-label="Close without tagging"
+          aria-label="close without tagging"
           onClick={onClose}
         >
           <X aria-hidden="true" />
@@ -222,7 +222,7 @@ function SheetBody({
         <Button
           size="sm"
           disabled={!selected}
-          aria-label={selected ? `Tag as ${selected.node.name}` : 'Pick a category to tag'}
+          aria-label={selected ? `tag as ${selected.node.name}` : 'pick a category to tag'}
           onClick={() => {
             confirm();
           }}
@@ -233,10 +233,13 @@ function SheetBody({
       </header>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-5 sm:px-6">
-        <section aria-label="Transaction" className="space-y-3">
+        <section aria-label="transaction" className="space-y-3">
           <div className="flex items-baseline justify-between gap-4">
-            <p className="type-subheading min-w-0 truncate text-2xl" title={t.merchant}>
-              {t.merchant}
+            <p
+              className="type-subheading min-w-0 truncate text-2xl"
+              title={formatVendor(t.merchant)}
+            >
+              {formatVendor(t.merchant)}
             </p>
             <p className="text-muted-foreground shrink-0 font-mono text-xs">
               {formatDay(t.txnDate)}
@@ -257,7 +260,7 @@ function SheetBody({
                   onChange={(e) => {
                     setNote(e.target.value);
                   }}
-                  aria-label="Note"
+                  aria-label="note"
                   placeholder="a note, for future you"
                   className="placeholder:text-muted-foreground focus-visible:ring-ring/50 w-full rounded-sm bg-transparent text-sm outline-none focus-visible:ring-[3px]"
                 />
@@ -283,7 +286,7 @@ function SheetBody({
                 }}
                 className="text-muted-foreground focus-visible:ring-ring/50 flex w-full items-center justify-between rounded-2xl px-4 py-2.5 font-mono text-xs outline-none focus-visible:ring-[3px]"
               >
-                <span className="truncate">details · {t.merchant.toLowerCase()}</span>
+                <span className="truncate">details · {formatVendor(t.merchant)}</span>
                 <ChevronDown
                   aria-hidden="true"
                   className={cn(
@@ -304,7 +307,7 @@ function SheetBody({
                     }}
                     className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 overflow-hidden px-4 pt-0.5 font-mono text-xs"
                   >
-                    <Detail label="merchant" value={t.merchant} />
+                    <Detail label="merchant" value={formatVendor(t.merchant)} />
                     <Detail label="vpa" value={t.vpa} />
                     <Detail label="upi ref" value={t.upiRef ?? 'none'} />
                     <Detail
@@ -325,7 +328,7 @@ function SheetBody({
           <div className="flex items-center justify-between gap-4 px-1">
             <div className="min-w-0">
               <p id="apply-label" className="text-sm">
-                apply to all {t.merchant.toLowerCase()} payments
+                apply to all {formatVendor(t.merchant)} payments
               </p>
               <p className="text-muted-foreground font-mono text-xs">
                 {!applyToVendor

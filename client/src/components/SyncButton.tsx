@@ -51,7 +51,7 @@ export function SyncButton({
     <div
       className="border-hairline inline-flex items-center rounded-full border"
       role="group"
-      aria-label="Sync"
+      aria-label="sync"
     >
       <Button
         variant="ghost"
@@ -61,7 +61,7 @@ export function SyncButton({
         onClick={() => {
           onSync(null);
         }}
-        title="Import new alert emails since the last sync"
+        title="import new alert emails since the last sync"
       >
         <AnimatePresence mode="wait" initial={false}>
           {succeeded && !running ? (
@@ -98,7 +98,7 @@ export function SyncButton({
             size="icon-sm"
             className="rounded-l-none"
             disabled={disabled || running}
-            aria-label="Sync a specific month"
+            aria-label="sync a specific month"
           >
             <ChevronDown strokeWidth={1.5} />
           </Button>

@@ -32,7 +32,7 @@ export async function api<T>(
     throw new ApiError(
       0,
       'network',
-      'Cannot reach the Haven API. Check that the api server is running.',
+      'cannot reach the Haven API. check that the api server is running.',
     );
   }
 
@@ -51,5 +51,5 @@ export async function api<T>(
 }
 
 export function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unexpected error.';
+  return err instanceof Error ? err.message : 'unexpected error.';
 }

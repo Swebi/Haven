@@ -110,15 +110,13 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
     <div
       ref={group}
       role="radiogroup"
-      aria-label="Accounts and cards"
+      aria-label="accounts and cards"
       onKeyDown={onKeyDown}
       className="min-w-0"
     >
-      <div className="space-y-2">
-        <AllAccountsStrip
-          selected={selectedKey === ALL}
-          radio={radio(ALL, 'All accounts and cards')}
-        />
+      {/* Rhythm: 12px between strips, 24px before the cards, 12px to the pager dots. */}
+      <div className="space-y-3">
+        <AllAccountsStrip selected={selectedKey === ALL} radio={radio(ALL, 'All Accounts')} />
         {banks.slice(0, VISIBLE_STRIPS).map((a, i) => (
           <AccountStrip
             key={a.id}
@@ -145,7 +143,7 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
             }
             className="overflow-hidden"
           >
-            <div className="space-y-2 pt-2">
+            <div className="space-y-3 pt-3">
               {extra.map((a, i) => (
                 <AccountStrip
                   key={a.id}
@@ -165,7 +163,7 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
         <Button
           variant="outline"
           size="xs"
-          className="mt-2 px-3"
+          className="mt-3 px-3"
           aria-expanded={open}
           onClick={() => {
             setExpanded(!open);
@@ -176,7 +174,7 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
       )}
 
       {cards.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-6">
           <CardCarousel
             cards={cards}
             selectedId={selectedKey === ALL ? null : selectedKey}
@@ -197,10 +195,10 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
 
 function AccountsSkeleton() {
   return (
-    <div className="space-y-2" role="status" aria-label="Loading accounts and cards">
+    <div className="space-y-3" role="status" aria-label="loading accounts and cards">
       <Skeleton className="h-14 w-full rounded-lg md:h-16" />
       <Skeleton className="h-14 w-full rounded-lg md:h-16" index={1} />
-      <Skeleton className="mt-6 aspect-[1.586] w-full rounded-xl" index={2} />
+      <Skeleton className="mt-3 aspect-[1.586] w-full rounded-xl" index={2} />
     </div>
   );
 }

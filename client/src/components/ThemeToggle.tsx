@@ -12,8 +12,8 @@ export function ThemeToggle() {
       onClick={() => {
         setPreference(next);
       }}
-      aria-label={`Switch to ${next} theme`}
-      title={`Switch to ${next} theme`}
+      aria-label={`switch to ${next} theme`}
+      title={`switch to ${next} theme`}
     >
       {resolved === 'dark' ? <Sun strokeWidth={1.5} /> : <Moon strokeWidth={1.5} />}
     </Button>

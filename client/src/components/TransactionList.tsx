@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { maskLast4 } from '@/lib/banks';
 import { forDirection, type Catalog } from '@/lib/categories';
-import { formatAmount, formatDay } from '@/lib/format';
+import { formatAmount, formatDay, formatVendor } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import { suggestCategory } from '@/lib/suggest';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
@@ -77,7 +77,7 @@ export function TransactionList({
         <span className="text-right">amount</span>
         <span className="pl-2.5">category</span>
       </div>
-      <ul aria-label="Transactions" className="relative">
+      <ul aria-label="transactions" className="relative">
         <AnimatePresence mode="popLayout">
           {transactions.map((t, index) => {
             const stagger = staggerIndex.get(t.id);
@@ -109,8 +109,8 @@ export function TransactionList({
                   {formatDay(t.txnDate)}
                 </span>
                 <span className="order-1 min-w-0 md:order-none">
-                  <span className="block truncate text-sm" title={t.merchant}>
-                    {t.merchant}
+                  <span className="block truncate text-sm" title={formatVendor(t.merchant)}>
+                    {formatVendor(t.merchant)}
                   </span>
                   <span
                     className="text-muted-foreground hidden truncate font-mono text-[11px] md:block"

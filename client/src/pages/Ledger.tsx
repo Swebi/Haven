@@ -26,7 +26,7 @@ import { ApiError, api, errorMessage } from '@/lib/api';
 import { accountLabel, maskLast4 } from '@/lib/banks';
 import { buildCatalog } from '@/lib/categories';
 import { cn } from '@/lib/utils';
-import { currentMonth, formatMonth, isMonth, plural } from '@/lib/format';
+import { currentMonth, formatMonth, formatVendor, isMonth, plural } from '@/lib/format';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { X } from 'lucide-react';
 import type {
@@ -46,12 +46,12 @@ import type {
 
 const GOOGLE_REDIRECT_MESSAGES: Record<string, string> = {
   denied: 'Gmail was not connected because access was declined on the Google screen.',
-  invalid_state: 'That Google sign-in link expired. Press connect gmail to start again.',
+  invalid_state: 'that Google sign-in link expired. press connect gmail to start again.',
   no_refresh_token:
-    'Google did not grant offline access. Remove Haven under Google Account → Security → Third-party access, then connect again.',
+    'Google did not grant offline access. remove Haven under Google Account → Security → Third-party access, then connect again.',
   missing_scope:
-    'Haven needs permission to read Gmail. Tick the Gmail box on the Google screen and connect again.',
-  exchange_failed: 'Google sign-in could not be completed. Press connect gmail to try again.',
+    'Haven needs permission to read Gmail. tick the Gmail box on the Google screen and connect again.',
+  exchange_failed: 'Google sign-in could not be completed. press connect gmail to try again.',
 };
 
 export function Ledger() {
@@ -167,7 +167,7 @@ export function Ledger() {
         setCelebrating(true);
         if (s.month && s.result.stored > 0) selectMonth(s.month);
       } else if (s.state === 'failed') {
-        setOutcome({ kind: 'failed', error: s.error ?? 'The worker reported no reason.' });
+        setOutcome({ kind: 'failed', error: s.error ?? 'the worker reported no reason.' });
       }
       reloadAll();
     },
@@ -180,7 +180,7 @@ export function Ledger() {
       if (s.state === 'completed' && s.result) {
         setOutcome({ kind: 'relinked', result: s.result });
       } else if (s.state === 'failed') {
-        setOutcome({ kind: 'failed', error: s.error ?? 'The worker reported no reason.' });
+        setOutcome({ kind: 'failed', error: s.error ?? 'the worker reported no reason.' });
       }
       reloadAll();
     },
@@ -225,7 +225,7 @@ export function Ledger() {
     if (result === 'connected') {
       toast.success('Gmail connected', {
         id: 'google',
-        description: 'Importing your HDFC alerts now.',
+        description: 'importing your HDFC alerts now.',
       });
       sync.watch();
     } else {
@@ -244,7 +244,7 @@ export function Ledger() {
         window.location.assign(url);
       },
       (err: unknown) => {
-        toast.error('Cannot start the Google connection', { description: errorMessage(err) });
+        toast.error('cannot start the Google connection', { description: errorMessage(err) });
       },
     );
   }
@@ -252,7 +252,7 @@ export function Ledger() {
   async function disconnectGmail() {
     try {
       await api('/google', { method: 'DELETE' });
-      toast('Gmail disconnected', { description: 'Imported payments are kept.' });
+      toast('Gmail disconnected', { description: 'imported payments are kept.' });
       setMetaVersion((v) => v + 1);
     } catch (err) {
       toast.error('Gmail is still connected', { description: errorMessage(err) });
@@ -263,7 +263,7 @@ export function Ledger() {
     setOutcome(null);
     setStageMode('relink');
     relink.start().catch((err: unknown) => {
-      toast.error('The rescan did not start', { description: errorMessage(err) });
+      toast.error('the rescan did not start', { description: errorMessage(err) });
       if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
     });
   }
@@ -277,7 +277,7 @@ export function Ledger() {
     setOutcome(null);
     setStageMode('sync');
     sync.start(target).catch((err: unknown) => {
-      toast.error('Sync did not start', { description: errorMessage(err) });
+      toast.error('sync did not start', { description: errorMessage(err) });
       if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
     });
   }
@@ -346,13 +346,15 @@ export function Ledger() {
       ({ updatedOthers }) => {
         toast(
           category
-            ? `Tagged ${t.merchant} as ${category.name}${updatedOthers > 0 ? `, and ${plural(updatedOthers, 'other payment')}` : ''}`
-            : `Cleared the category for ${t.merchant}`,
+            ? `tagged ${formatVendor(t.merchant)} as ${category.name}${updatedOthers > 0 ? `, and ${plural(updatedOthers, 'other payment')}` : ''}`
+            : `cleared the category for ${formatVendor(t.merchant)}`,
         );
         setMetaVersion((v) => v + 1);
       },
       (err: unknown) => {
-        toast.error(`${t.merchant} was not tagged`, { description: errorMessage(err) });
+        toast.error(`${formatVendor(t.merchant)} was not tagged`, {
+          description: errorMessage(err),
+        });
         setTxnVersion((v) => v + 1);
       },
     );
@@ -427,9 +429,9 @@ export function Ledger() {
         />
 
         {months.error ? (
-          <InlineError message={`Your ledger did not load: ${months.error}`} onRetry={reloadAll} />
+          <InlineError message={`your ledger did not load: ${months.error}`} onRetry={reloadAll} />
         ) : !months.data ? (
-          <div className="space-y-14" role="status" aria-label="Loading your ledger">
+          <div className="space-y-14" role="status" aria-label="loading your ledger">
             <SummarySkeleton />
             <TransactionsSkeleton />
           </div>
@@ -448,7 +450,7 @@ export function Ledger() {
             >
               {accounts.error ? (
                 <InlineError
-                  message={`Your accounts did not load: ${accounts.error}`}
+                  message={`your accounts did not load: ${accounts.error}`}
                   onRetry={() => {
                     setMetaVersion((v) => v + 1);
                   }}
@@ -504,7 +506,7 @@ export function Ledger() {
                           variant="ghost"
                           size="icon-xs"
                           className="size-5"
-                          aria-label="Show all accounts and cards"
+                          aria-label="show all accounts and cards"
                           onClick={() => {
                             updateParams({ account: null });
                           }}
@@ -561,7 +563,7 @@ export function Ledger() {
                 >
                   {txns.error ? (
                     <InlineError
-                      message={`Payments for ${formatMonth(month)} did not load: ${txns.error}`}
+                      message={`payments for ${formatMonth(month).toLowerCase()} did not load: ${txns.error}`}
                       onRetry={() => {
                         setTxnVersion((v) => v + 1);
                       }}
@@ -573,7 +575,7 @@ export function Ledger() {
                       {untaggedOnly ? (
                         <>
                           <p className="type-subheading text-3xl">
-                            Everything in {formatMonth(month)} is tagged.
+                            everything in {formatMonth(month).toLowerCase()} is tagged.
                           </p>
                           <Button
                             variant="outline"
@@ -588,10 +590,10 @@ export function Ledger() {
                       ) : (
                         <>
                           <p className="type-subheading text-3xl">
-                            No payments in {formatMonth(month)}.
+                            no payments in {formatMonth(month).toLowerCase()}.
                           </p>
                           <p className="text-muted-foreground text-sm">
-                            Pick another month, or rescan this one from the sync menu.
+                            pick another month, or rescan this one from the sync menu.
                           </p>
                         </>
                       )}
@@ -643,7 +645,7 @@ function EmptyLedger({
         </h1>
         <p className="text-muted-foreground">
           Haven reads HDFC Bank UPI alert emails with read-only access and turns each one into a
-          payment you can tag. It never sends, deletes or changes anything in your mailbox.
+          payment you can tag. it never sends, deletes or changes anything in your mailbox.
         </p>
         <Button size="lg" onClick={onConnect}>
           connect gmail
@@ -657,7 +659,7 @@ function EmptyLedger({
       <section className="max-w-xl space-y-6 py-10">
         <h1 className="type-heading text-5xl">Reconnect Gmail to import.</h1>
         <p className="text-muted-foreground">
-          Google no longer accepts Haven's access to {google.googleEmail}. Reconnect to resume
+          Google no longer accepts Haven's access to {google.googleEmail}. reconnect to resume
           syncing.
         </p>
         <Button size="lg" onClick={onConnect}>
@@ -672,7 +674,7 @@ function EmptyLedger({
       <section className="max-w-xl space-y-4 py-10" role="status">
         <h1 className="type-heading text-5xl">Importing your alerts…</h1>
         <p className="text-muted-foreground text-sm">
-          Progress shows in the panel above. This page updates on its own.
+          progress shows in the panel above. this page updates on its own.
         </p>
       </section>
     );
@@ -683,7 +685,7 @@ function EmptyLedger({
       <h1 className="type-heading text-5xl">No payments imported yet.</h1>
       <p className="text-muted-foreground">
         Haven looks for UPI debit alerts from alerts@hdfcbank.bank.in and alerts@hdfcbank.net in{' '}
-        {google.googleEmail}. Press sync to check for new mail, or pick a month from the sync menu
+        {google.googleEmail}. press sync to check for new mail, or pick a month from the sync menu
         to rescan it.
       </p>
     </section>

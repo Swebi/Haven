@@ -98,11 +98,12 @@ export function CardCarousel({
 
   return (
     <div>
-      {/* One full-width card at a time, aligned with the strips above. The 4px of side padding
-          (cancelled by the negative margin) keeps the selection and focus rings unclipped. */}
+      {/* One full-width card at a time, aligned with the strips above. A scroller clips both
+          axes, so it gets just enough padding for the 4px lift and the focus ring (2px + 2px
+          offset), cancelled by equal negative margins: transforms reserve no layout space. */}
       <div
         ref={scroller}
-        className="relative -mx-1 flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-1 py-3 [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-1 -my-2 flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-1 py-2 [&::-webkit-scrollbar]:hidden"
       >
         {cards.map((a, i) => (
           <div
@@ -127,13 +128,14 @@ export function CardCarousel({
       {cards.length > 1 && (
         // Pager dots: a click slides to that card. Like a swipe, it only browses; selecting
         // is a click on the card. Mouse-only: the keyboard path is the radiogroup's arrows.
-        <div aria-hidden="true" className="flex h-4 items-center justify-center">
+        <div aria-hidden="true" className="mt-3 flex h-1.5 items-center justify-center">
           {cards.map((a, i) => (
             <button
               key={a.id}
               type="button"
               tabIndex={-1}
-              className="grid h-4 place-items-center px-[3px]"
+              // A 16px hit area around each 6px dot, without adding to the row's height.
+              className="-my-[5px] grid h-4 place-items-center px-[3px]"
               onClick={() => {
                 scrollToCard(scroller.current, i, reduced ? 'instant' : 'smooth');
               }}

@@ -24,7 +24,7 @@ export function SummarySkeleton() {
     <div
       className="grid gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16"
       role="status"
-      aria-label="Loading the summary"
+      aria-label="loading the summary"
     >
       <div className="space-y-4">
         <Skeleton className="h-3 w-40" />
@@ -42,7 +42,7 @@ export function SummarySkeleton() {
 
 export function TransactionsSkeleton({ rows = 8 }: { rows?: number }) {
   return (
-    <ul aria-busy="true" aria-label="Loading payments">
+    <ul aria-busy="true" aria-label="loading payments">
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className="border-hairline flex items-center gap-4 border-b py-4">
           <Skeleton className="h-3 w-12" index={i} />

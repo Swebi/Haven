@@ -117,7 +117,7 @@ export function RenameControl({
   return (
     <div className="space-y-1">
       <label htmlFor={inputId} className="sr-only">
-        Nickname, enter to save, escape to cancel
+        nickname, enter to save, escape to cancel
       </label>
       <input
         id={inputId}

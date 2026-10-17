@@ -38,12 +38,12 @@ export function MonthPicker({ months, value, onChange }: Props) {
     <div
       className="border-hairline inline-flex items-center rounded-full border"
       role="group"
-      aria-label="Month"
+      aria-label="month"
     >
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Previous month"
+        aria-label="previous month"
         disabled={!older}
         onClick={() => {
           if (older) onChange(older.month);
@@ -57,7 +57,7 @@ export function MonthPicker({ months, value, onChange }: Props) {
             variant="ghost"
             size="sm"
             className="min-w-[6.5rem] tabular-nums"
-            aria-label={`Choose month, ${formatMonthShort(value)} selected`}
+            aria-label={`choose month, ${formatMonthShort(value).toLowerCase()} selected`}
           >
             {formatMonthShort(value).toLowerCase()}
             <ChevronDown strokeWidth={1.5} className="text-muted-foreground" />
@@ -65,7 +65,7 @@ export function MonthPicker({ months, value, onChange }: Props) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-h-80 min-w-48">
           {months.length === 0 && (
-            <p className="text-muted-foreground px-2 py-1.5 text-sm">Nothing imported yet.</p>
+            <p className="text-muted-foreground px-2 py-1.5 text-sm">nothing imported yet.</p>
           )}
           <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
             {[...years].map(([year, list], i) => (
@@ -90,7 +90,7 @@ export function MonthPicker({ months, value, onChange }: Props) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Next month"
+        aria-label="next month"
         disabled={!newer}
         onClick={() => {
           if (newer) onChange(newer.month);

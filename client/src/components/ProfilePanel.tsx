@@ -104,7 +104,7 @@ export function ProfilePanel({ google, syncing, celebrating, onConnect, onDiscon
           <DrawerContent>
             <DrawerTitle className="sr-only">Profile</DrawerTitle>
             <DrawerDescription className="sr-only">
-              Your account, your Gmail connection and log out.
+              your account, your Gmail connection and log out.
             </DrawerDescription>
             <div className="pb-[max(1rem,env(safe-area-inset-bottom))]">{body}</div>
           </DrawerContent>
@@ -237,7 +237,7 @@ function ThemeRow() {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3">
       <p className="label-mono">theme</p>
-      <div className="flex gap-1" role="radiogroup" aria-label="Theme">
+      <div className="flex gap-1" role="radiogroup" aria-label="theme">
         {THEMES.map((t) => (
           <Button
             key={t}
@@ -276,7 +276,7 @@ function DisconnectDialog({
         <DialogTitle className="type-subheading text-xl">Disconnect Gmail?</DialogTitle>
         <DialogDescription>
           Haven revokes its Google access{googleEmail ? ` to ${googleEmail}` : ''} and stops
-          syncing. Imported transactions are kept.
+          syncing. imported transactions are kept.
         </DialogDescription>
         <DialogFooter>
           <Button

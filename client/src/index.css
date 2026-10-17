@@ -54,6 +54,18 @@
   --logo-chip: #f4f0e6;
   --logo-chip-ink: #1f1b15;
 
+  /* Physical cards (CardFace.tsx). A card is an object, so it keeps the SAME dark surface and
+     cream ink in both themes; only its edge changes so it separates from the page. */
+  --card-credit: #1a1f18;
+  --card-debit: #1c1a16;
+  --card-ink: #ede8dd;
+  --card-ink-muted: #8f897c;
+  --card-edge: #0f0e0c;
+  /* The magnetic stripe on a card's back, and the sage of a credit card's line art (the
+     dark-theme sage, because the card surface is dark in both themes). */
+  --card-stripe: #0b0a09;
+  --card-line-credit: #9db48a;
+
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 320ms;
@@ -76,6 +88,8 @@
 
   --card: #12110f;
   --popover: #191714;
+
+  --card-edge: #2e2a24;
 }
 
 @theme {
@@ -96,6 +110,12 @@
   --color-hairline: var(--hairline);
   --color-logo-chip: var(--logo-chip);
   --color-logo-chip-ink: var(--logo-chip-ink);
+  --color-card-credit: var(--card-credit);
+  --color-card-debit: var(--card-debit);
+  --color-card-ink: var(--card-ink);
+  --color-card-ink-muted: var(--card-ink-muted);
+  --color-card-edge: var(--card-edge);
+  --color-card-stripe: var(--card-stripe);
   --color-neutral-dot: var(--neutral-dot);
   --color-danger: var(--danger);
   --color-currency: var(--currency);
@@ -269,6 +289,27 @@ svg .mo-root:hover {
 .txn-row:focus-within::after {
   transform: scaleY(1);
 }
+/* ---- Account strips (AccountStrip.tsx): the same warm wash on hover, on a pseudo-element. */
+.strip-wash {
+  isolation: isolate;
+}
+.strip-wash::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .strip-wash:hover::before {
+    opacity: 0.7;
+  }
+}
+
 /* Shown for 600ms on rows that were just tagged. */
 .row-wash {
   position: absolute;

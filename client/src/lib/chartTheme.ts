@@ -19,5 +19,5 @@ export const OVERVIEW_CHART_CONFIG = {
   },
 } satisfies ChartConfig;
 
-/** Tailwind classes for the matching dots outside the canvas (stat blocks). */
+/** Tailwind classes for the matching dots outside the canvas (the month line, the legend). */
 export const SERIES_DOT = { incoming: 'bg-chart-in', outgoing: 'bg-chart-out' } as const;

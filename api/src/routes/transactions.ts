@@ -54,7 +54,6 @@ interface Bucket {
   name: string;
   icon: string;
   total: Prisma.Decimal;
-  count: number;
 }
 
 const GROUP_ITSELF = '(group itself)';
@@ -96,7 +95,6 @@ dataRouter.get('/summary', async (req, res) => {
     icon: string;
     kind: string;
     total: Prisma.Decimal;
-    count: number;
     children: Bucket[];
   }
   const groups = new Map<string, Group>();
@@ -105,11 +103,10 @@ dataRouter.get('/summary', async (req, res) => {
 
   for (const row of sums) {
     const amount = row._sum.amount ?? zero;
-    const count = row._count._all;
     const cat = row.categoryId ? catById.get(row.categoryId) : undefined;
     if (!cat) {
       untaggedTotal = untaggedTotal.plus(amount);
-      untaggedCount += count;
+      untaggedCount += row._count._all;
       continue;
     }
     const root = cat.parent ?? cat;
@@ -119,17 +116,14 @@ dataRouter.get('/summary', async (req, res) => {
       icon: root.icon,
       kind: root.kind,
       total: zero,
-      count: 0,
       children: [],
     };
     g.total = g.total.plus(amount);
-    g.count += count;
     g.children.push({
       categoryId: cat.id,
       name: cat.parent ? cat.name : GROUP_ITSELF,
       icon: cat.icon,
       total: amount,
-      count,
     });
     groups.set(root.id, g);
   }
@@ -141,7 +135,6 @@ dataRouter.get('/summary', async (req, res) => {
     name: g.name,
     icon: g.icon,
     total: moneyToString(g.total),
-    count: g.count,
     children: g.children.sort(byTotalDesc).map((c) => ({ ...c, total: moneyToString(c.total) })),
   });
 
@@ -149,17 +142,16 @@ dataRouter.get('/summary', async (req, res) => {
   const spend = all.filter((g) => g.kind === 'EXPENSE');
   const movement = all.filter((g) => g.kind === 'MOVEMENT');
   const sumOf = (list: Group[]) => list.reduce((acc, g) => acc.plus(g.total), zero);
-  const countOf = (list: Group[]) => list.reduce((n, g) => n + g.count, 0);
 
   res.json({
     month,
     // Spent = every non-MOVEMENT debit, untagged included, so the total is the full amount
     // even before tagging. Movement is reported next to it, never inside it.
     total: moneyToString(flow.outgoing),
-    count: countOf(spend) + countOf(movement) + untaggedCount,
     spend: spend.map(wire),
     movement: movement.map(wire),
     movedTotal: moneyToString(sumOf(movement)),
+    // The count only decides whether the Untagged row shows; the page never prints it.
     untagged: { total: moneyToString(untaggedTotal), count: untaggedCount },
   });
 });

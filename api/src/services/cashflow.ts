@@ -3,7 +3,7 @@ import { monthRange, toDateOnly } from '../lib/month.js';
 import { prisma, Prisma } from '../lib/prisma.js';
 
 /**
- * THE definition of money in and money out. The overview (stat blocks and chart) and the
+ * THE definition of money in and money out. The overview (chart and month line) and the
  * summary's "spent" total all come from this one function, so they can never disagree.
  *
  * - incoming = CREDIT payments whose category kind is not MOVEMENT (untagged credits count).
@@ -21,21 +21,12 @@ export interface CashflowMonth {
   incoming: Prisma.Decimal;
   outgoing: Prisma.Decimal;
   net: Prisma.Decimal;
-  incomingCount: number;
-  outgoingCount: number;
-  /** The part of incoming / outgoing that is still untagged. */
-  incomingUntagged: Prisma.Decimal;
-  outgoingUntagged: Prisma.Decimal;
 }
 
 interface Row {
   month: string;
   incoming: string;
   outgoing: string;
-  incoming_count: number;
-  outgoing_count: number;
-  incoming_untagged: string;
-  outgoing_untagged: string;
 }
 
 /**
@@ -57,7 +48,7 @@ export async function cashflowByMonth(
       FROM generate_series(${start}::date, ${end}::date - interval '1 day', interval '1 month') AS m
     ),
     flows AS (
-      SELECT t."txnDate", t.direction, t.amount, t."categoryId"
+      SELECT t."txnDate", t.direction, t.amount
       FROM "Transaction" t
       LEFT JOIN "Category" c ON c.id = t."categoryId"
       LEFT JOIN "Category" g ON g.id = c."parentId"
@@ -69,13 +60,7 @@ export async function cashflowByMonth(
     )
     SELECT to_char(months.first_day, 'YYYY-MM') AS month,
            COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'CREDIT'), 0)::text AS incoming,
-           COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'DEBIT'), 0)::text AS outgoing,
-           (count(f.amount) FILTER (WHERE f.direction = 'CREDIT'))::int AS incoming_count,
-           (count(f.amount) FILTER (WHERE f.direction = 'DEBIT'))::int AS outgoing_count,
-           COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'CREDIT' AND f."categoryId" IS NULL), 0)::text
-             AS incoming_untagged,
-           COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'DEBIT' AND f."categoryId" IS NULL), 0)::text
-             AS outgoing_untagged
+           COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'DEBIT'), 0)::text AS outgoing
     FROM months
     LEFT JOIN flows f ON f."txnDate" >= months.first_day AND f."txnDate" < months.next_first
     GROUP BY months.first_day
@@ -89,10 +74,6 @@ export async function cashflowByMonth(
       incoming,
       outgoing,
       net: incoming.minus(outgoing),
-      incomingCount: r.incoming_count,
-      outgoingCount: r.outgoing_count,
-      incomingUntagged: new Prisma.Decimal(r.incoming_untagged),
-      outgoingUntagged: new Prisma.Decimal(r.outgoing_untagged),
     };
   });
 }
@@ -115,9 +96,5 @@ export function cashflowToWire(c: CashflowMonth) {
     incoming: moneyToString(c.incoming),
     outgoing: moneyToString(c.outgoing),
     net: moneyToString(c.net),
-    incomingCount: c.incomingCount,
-    outgoingCount: c.outgoingCount,
-    incomingUntagged: moneyToString(c.incomingUntagged),
-    outgoingUntagged: moneyToString(c.outgoingUntagged),
   };
 }

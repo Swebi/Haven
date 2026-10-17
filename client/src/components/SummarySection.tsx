@@ -1,9 +1,10 @@
 import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
-import { formatAmount, formatMonth, plural } from '@/lib/format';
+import { bankFor } from '@/lib/banks';
+import { formatAmount, formatMonth } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
-import type { Summary, SummaryGroup } from '@/lib/types';
+import type { AccountRef, Summary, SummaryGroup } from '@/lib/types';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/utils';
 import { AmountCountUp } from './CountUp';
@@ -18,12 +19,16 @@ interface Props {
   summary: Summary | null;
   /** Right side of the section header: the month picker. */
   aside: ReactNode;
+  /** The account or card the ledger is scoped to, or null for all of them. */
+  account: AccountRef | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  /** The Untagged row: turn on "only untagged" and go to the transactions. */
+  onShowUntagged: () => void;
 }
 
-const ROW = 'grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_auto_2rem] items-center gap-4';
+const ROW = 'grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_auto] items-center gap-4';
 
 /** Bar lengths are a visual ratio only (0 to 1), so converting to Number here is fine. */
 function share(amount: string, max: string): number {
@@ -31,7 +36,16 @@ function share(amount: string, max: string): number {
   return m > 0 ? Math.min(1, Math.max(0.005, Number(amount) / m)) : 0;
 }
 
-export function SummarySection({ month, summary, aside, loading, error, onRetry }: Props) {
+export function SummarySection({
+  month,
+  summary,
+  aside,
+  account,
+  loading,
+  error,
+  onRetry,
+  onShowUntagged,
+}: Props) {
   const [movementOpen, setMovementOpen] = useState(false);
   const reduced = useReducedMotion();
   const untagged = summary?.untagged;
@@ -58,21 +72,14 @@ export function SummarySection({ month, summary, aside, loading, error, onRetry 
           )}
         >
           <div>
-            <p className="label-mono normal-case">spent in {formatMonth(summary.month)}</p>
+            {/* The month is in the picker right above; only the scope is added here. */}
+            <p className="label-mono normal-case">
+              spent
+              {account && ` · ${bankFor(account.bank).shortName.toLowerCase()} ••${account.last4}`}
+            </p>
             <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[clamp(3rem,5.6vw,6.5rem)]">
               <span className="text-currency">₹</span>
               <AmountCountUp amount={summary.total} />
-            </p>
-            <p className="text-muted-foreground mt-4 font-mono text-xs">
-              {plural(summary.count, 'payment')}
-              {untagged && untagged.count > 0 && (
-                <>
-                  {' · '}
-                  <span className="text-brand">{untagged.count} untagged</span>
-                  {' · ₹'}
-                  {formatAmount(untagged.total)} of it untagged
-                </>
-              )}
             </p>
             {hasMovement && (
               <button
@@ -81,7 +88,7 @@ export function SummarySection({ month, summary, aside, loading, error, onRetry 
                 onClick={() => {
                   setMovementOpen((o) => !o);
                 }}
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-2 flex items-center gap-1.5 rounded-sm font-mono text-xs transition-colors outline-none focus-visible:ring-[3px]"
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-4 flex items-center gap-1.5 rounded-sm font-mono text-xs transition-colors outline-none focus-visible:ring-[3px]"
               >
                 ₹{formatAmount(summary.movedTotal)} moved: transfers, savings, investments
                 <ChevronDown
@@ -123,19 +130,30 @@ export function SummarySection({ month, summary, aside, loading, error, onRetry 
                       />
                     ))}
                     {untagged && untagged.count > 0 && (
-                      <li className={cn(ROW, 'border-hairline border-b py-2.5 last:border-b-0')}>
-                        <span className="flex min-w-0 items-center gap-2 text-sm">
-                          <span className="grid size-[18px] shrink-0 place-items-center">
-                            <Dot tone="accent" />
+                      <li className="border-hairline border-b last:border-b-0">
+                        <button
+                          type="button"
+                          onClick={onShowUntagged}
+                          aria-label={`Untagged, ₹${formatAmount(untagged.total)}. Show only untagged payments`}
+                          className={cn(
+                            ROW,
+                            'group focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px]',
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2 text-sm">
+                            <span className="grid size-[18px] shrink-0 place-items-center">
+                              <Dot tone="accent" />
+                            </span>
+                            <span className="text-muted-foreground group-hover:text-foreground truncate transition-colors">
+                              Untagged
+                            </span>
                           </span>
-                          <span className="text-muted-foreground truncate">Untagged</span>
-                        </span>
-                        <Bar
-                          ratio={share(untagged.total, summary.spend[0]?.total ?? untagged.total)}
-                          tone="brand"
-                        />
-                        <Amount value={untagged.total} />
-                        <Count n={untagged.count} />
+                          <Bar
+                            ratio={share(untagged.total, summary.spend[0]?.total ?? untagged.total)}
+                            tone="brand"
+                          />
+                          <Amount value={untagged.total} />
+                        </button>
                       </li>
                     )}
                   </ul>
@@ -193,18 +211,7 @@ function Amount({ value }: { value: string }) {
   return <span className="text-right font-mono text-xs tabular-nums">{formatAmount(value)}</span>;
 }
 
-function Count({ n }: { n: number }) {
-  return (
-    <span
-      className="text-muted-foreground text-right font-mono text-[11px] tabular-nums"
-      title={plural(n, 'payment')}
-    >
-      {n}
-    </span>
-  );
-}
-
-/** One group: icon, name, bar, amount, count. Click to see the subcategories. */
+/** One group: icon, name, bar, amount. Click to see the subcategories. */
 function GroupRow({
   group,
   largest,
@@ -245,7 +252,6 @@ function GroupRow({
         </span>
         <Bar ratio={share(group.total, largest)} tone={tone} />
         <Amount value={group.total} />
-        <Count n={group.count} />
       </button>
       <AnimatePresence initial={false}>
         {open && (
@@ -265,7 +271,6 @@ function GroupRow({
                 </span>
                 <Bar ratio={share(c.total, group.total)} tone="muted" />
                 <Amount value={c.total} />
-                <Count n={c.count} />
               </li>
             ))}
           </motion.ul>

@@ -95,7 +95,6 @@ export interface SummaryChild {
   name: string;
   icon: string;
   total: string;
-  count: number;
 }
 
 export interface SummaryGroup {
@@ -103,7 +102,6 @@ export interface SummaryGroup {
   name: string;
   icon: string;
   total: string;
-  count: number;
   children: SummaryChild[];
 }
 
@@ -111,11 +109,11 @@ export interface Summary {
   month: string;
   /** Spent: EXPENSE categories only. */
   total: string;
-  count: number;
   spend: SummaryGroup[];
   /** Money moved, not spent: transfers, savings, investments, loans. */
   movement: SummaryGroup[];
   movedTotal: string;
+  /** `count` only decides whether the Untagged row shows; it is never printed. */
   untagged: { total: string; count: number };
 }
 
@@ -172,11 +170,6 @@ export interface CashflowMonth {
   outgoing: string;
   /** incoming - outgoing, may start with "-". */
   net: string;
-  incomingCount: number;
-  outgoingCount: number;
-  /** The untagged part of incoming / outgoing. */
-  incomingUntagged: string;
-  outgoingUntagged: string;
 }
 
 export interface Overview {

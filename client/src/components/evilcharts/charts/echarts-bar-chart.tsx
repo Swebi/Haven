@@ -105,6 +105,11 @@ const LOADING_DEFAULT_BARS = 12;
 // correction (a notMerge repush) waits for it so it never lands mid-entrance and
 // stomps the grow — the same reason the area chart tracks this timestamp.
 const SELECTION_DIM = 0.3; // opacity of an unselected series while a selection is active
+// HAVEN: lets chartOptions.yAxis merge into the built value axis.
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 // HAVEN: emphasis for categories other than `highlightIndex`, and the update transition
 // used for every push after the reveal (highlight moves, refreshed values, theme flips).
 const HIGHLIGHT_DIM = 0.32;
@@ -1973,6 +1978,12 @@ export function EChartsBarChart<TData extends Record<string, unknown>>({
       const apply = () => {
         const option = buildOption();
         const merged = chartOptions ? { ...option, ...chartOptions } : option;
+        // HAVEN: a plain-object chartOptions.yAxis merges into the built axis (e.g. splitNumber)
+        // instead of replacing it and losing the theme styling.
+        const extraY = chartOptions?.yAxis;
+        if (isPlainObject(extraY) && isPlainObject(option.yAxis)) {
+          merged.yAxis = { ...option.yAxis, ...extraY };
+        }
         const transition = !replaceAll && !shouldReduceMotion;
         Object.assign(merged, {
           animation: withEntrance || transition,

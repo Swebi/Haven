@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AccountCarousel } from '@/components/AccountCarousel';
+import { AccountsBlock } from '@/components/AccountsBlock';
 import { BankMark } from '@/components/BankMark';
 import { Wordmark } from '@/components/Wordmark';
 import { Dot } from '@/components/Dot';
@@ -90,15 +90,21 @@ export function Ledger() {
   const accountId = params.get('account');
   const selectedAccount = accounts.data?.accounts.find((a) => a.id === accountId) ?? null;
   const accountQuery = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
-  // The month list stays unfiltered (the picker shows every month); the untagged count follows
-  // the account filter so it matches the list it toggles.
+  // The month list stays unfiltered (the picker shows every month); the header counts follow
+  // the account filter so they match the list they describe.
   const accountMonths = useApi<{ months: MonthInfo[] }>(
     accountId ? `/months?accountId=${encodeURIComponent(accountId)}` : null,
     metaVersion,
   );
-  const untaggedCount =
-    (accountId ? accountMonths.data?.months : monthList)?.find((m) => m.month === month)
-      ?.untagged ?? 0;
+  // The ONLY two counts on the page ("N payments" and "only untagged (N)") both come from this
+  // one /months row: every payment of the month (debits and credits, MOVEMENT included) in the
+  // current account scope, and the untagged part of that same set. One universe, so they
+  // can never disagree with each other or with the unfiltered list.
+  const monthRow = (accountId ? accountMonths.data?.months : monthList)?.find(
+    (m) => m.month === month,
+  );
+  const paymentCount = monthRow?.count ?? 0;
+  const untaggedCount = monthRow?.untagged ?? 0;
 
   // The summary keeps its numbers while the next month loads (dimmed, then they roll to the
   // new values). The list drops its rows when the month changes, so a skeleton shows instead
@@ -439,11 +445,19 @@ export function Ledger() {
               }}
               onSelect={selectMonth}
             >
-              {accounts.data && (
-                <AccountCarousel
-                  accounts={accounts.data.accounts}
+              {accounts.error ? (
+                <InlineError
+                  message={`Your accounts did not load: ${accounts.error}`}
+                  onRetry={() => {
+                    setMetaVersion((v) => v + 1);
+                  }}
+                />
+              ) : (
+                <AccountsBlock
+                  accounts={accounts.data?.accounts ?? null}
                   selectedId={accountId}
                   onSelect={(id) => {
+                    // Replace, not push: the scope is a filter. The month stays as it is.
                     updateParams({ account: id });
                   }}
                   onRename={renameAccount}
@@ -455,14 +469,26 @@ export function Ledger() {
               month={month}
               summary={summary.data}
               aside={<MonthPicker months={monthList} value={month} onChange={selectMonth} />}
+              account={selectedAccount}
               loading={summary.loading}
               error={summary.error}
               onRetry={() => {
                 setMetaVersion((v) => v + 1);
               }}
+              onShowUntagged={() => {
+                updateParams({ untagged: '1' });
+                document
+                  .getElementById('transactions')
+                  ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+              }}
             />
 
-            <section aria-labelledby="transactions-heading" className="space-y-2">
+            <section
+              id="transactions"
+              aria-labelledby="transactions-heading"
+              // Clears the sticky navbar when the summary's Untagged row scrolls here.
+              className="scroll-mt-20 space-y-2"
+            >
               <SectionLabel
                 index="03"
                 id="transactions-heading"
@@ -486,12 +512,9 @@ export function Ledger() {
                         </Button>
                       </span>
                     )}
-                    {txns.data && (
+                    {monthRow && (
                       <span className="label-mono whitespace-nowrap tabular-nums">
-                        {plural(
-                          txns.data.transactions.length,
-                          untaggedOnly ? 'untagged payment' : 'payment',
-                        )}
+                        {plural(paymentCount, 'payment')}
                       </span>
                     )}
                     <Button

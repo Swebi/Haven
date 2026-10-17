@@ -36,15 +36,18 @@ export function CountUp({ value }: { value: number }) {
 }
 
 /**
- * The big total. Money is a string everywhere else; here the in-between frames of the roll
- * are computed from a float for display only, and the settled value is always the exact
- * string from the API. Screen readers get the exact string, not the frames.
+ * An amount that rolls to its new value (the big total, the overview line). Money is a string
+ * everywhere else; here the in-between frames of the roll are computed from a float for
+ * display only, and the settled value is always the exact string from the API. Screen readers
+ * get the exact string, not the frames. With `rollIn` off, the first value shows as is and
+ * only later changes roll.
  */
-export function AmountCountUp({ amount }: { amount: string }) {
+export function AmountCountUp({ amount, rollIn = true }: { amount: string; rollIn?: boolean }) {
   const reduced = useReducedMotion();
   const exact = formatAmount(amount);
-  const text = useMotionValue(reduced ? exact : formatAmount('0'));
-  const shown = useRef(0);
+  const startsAtZero = rollIn && !reduced;
+  const text = useMotionValue(startsAtZero ? formatAmount('0') : exact);
+  const shown = useRef(startsAtZero ? 0 : Number(amount));
 
   useEffect(() => {
     const target = Number(amount);

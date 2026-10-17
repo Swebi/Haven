@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { EChartsBarChart } from '@/components/evilcharts/charts/echarts-bar-chart';
 import { OVERVIEW_CHART_CONFIG } from '@/lib/chartTheme';
-import { formatAmount, formatMonthAbbr, formatMonthShort } from '@/lib/format';
+import { currentMonth, formatAmount, formatMonthAbbr, formatMonthShort } from '@/lib/format';
 import type { CashflowMonth } from '@/lib/types';
 
 interface Props {
@@ -12,7 +12,12 @@ interface Props {
   onSelect: (month: string) => void;
 }
 
-const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
+/**
+ * No value axis labels: exact values come from the tooltip and the line under the chart. The
+ * value axis still lays out 2 to 3 faint grid lines. The vendored chart merges `yAxis` from
+ * chartOptions into its own value axis (a HAVEN change).
+ */
+const CHART_OPTIONS = { yAxis: { splitNumber: 2 } };
 
 /** "-1380.00" -> "−₹1,380.00", "4210.00" -> "+₹4,210.00". Exact strings, no float. */
 function signedRupees(amount: string): string {
@@ -66,18 +71,14 @@ export default function OverviewChart({ window, highlight, onSelect }: Props) {
             : formatMonthAbbr(value)
         }
       />,
-      <EChartsBarChart.YAxis
-        key="y"
-        hideDots
-        tickFormatter={(value) =>
-          Number(value) === 0 ? '₹0' : `₹${compact.format(Number(value))}`
-        }
-      />,
-      <EChartsBarChart.Legend key="legend" variant="circle" align="left" verticalAlign="top" />,
+      // The series dots in the line under the chart are its legend.
       <EChartsBarChart.Tooltip
         key="tooltip"
         roundness="md"
-        labelFormatter={(value) => formatMonthShort(value).toLowerCase()}
+        // The current month is still in progress (its bars are hatched).
+        labelFormatter={(value) =>
+          `${formatMonthShort(value).toLowerCase()}${value === currentMonth() ? ' · so far' : ''}`
+        }
         valueFormatter={(value) => `₹${formatAmount(value.toFixed(2))}`}
         extraRows={(i) => {
           const row = rows[i];
@@ -96,6 +97,7 @@ export default function OverviewChart({ window, highlight, onSelect }: Props) {
     <EChartsBarChart
       data={rows}
       config={OVERVIEW_CHART_CONFIG}
+      chartOptions={CHART_OPTIONS}
       xDataKey="month"
       className="text-muted-foreground h-full w-full font-mono"
       barRadius={2}

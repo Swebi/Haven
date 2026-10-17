@@ -1,14 +1,11 @@
 import { motion } from 'motion/react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SPRING } from '@/lib/motion';
 import type { Account } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import type { RadioProps } from './AccountStrip';
 import { CardFace } from './CardFace';
-
-/** Without `scrollend`, a scroll counts as settled after this long without scroll events. */
-const SETTLE_MS = 140;
 
 /** The card slots of a carousel row, in order. */
 function slotsOf(row: HTMLElement | null): HTMLElement[] {
@@ -31,22 +28,31 @@ function centredIndex(row: HTMLElement | null): number {
   return best;
 }
 
+/** Slides the row so card `index` is in view. */
+function scrollToCard(row: HTMLElement | null, index: number, behavior: ScrollBehavior) {
+  const el = slotsOf(row)[index];
+  if (!row || !el) return;
+  const target = Math.min(
+    Math.max(0, el.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2),
+    row.scrollWidth - row.clientWidth,
+  );
+  if (Math.abs(target - row.scrollLeft) >= 1) row.scrollTo({ left: target, behavior });
+}
+
 /**
- * Credit and debit cards in a row that scrolls sideways with native momentum and snaps each
- * card to the centre; the next card peeks in from the edge. The centred card is "active" (full
- * size); the rest sit smaller and dimmer. A swipe commits its card as the selection once the
- * scroll settles. Selecting a card any other way (click, keyboard) scrolls it to the centre.
+ * Credit and debit cards, one full-width card at a time, in a row that scrolls sideways with
+ * native momentum and snaps; the pager dots underneath show where you are and slide to a card
+ * on click. The card in view is "active"; the others sit smaller and dimmer while swiping. Swiping only browses: it never changes the
+ * selection. Clicking a card (or the keyboard) selects it, which also slides it to the centre.
  */
 export function CardCarousel({
   cards,
   selectedId,
-  onSelect,
   radioFor,
   onRename,
 }: {
   cards: Account[];
   selectedId: string | null;
-  onSelect: (id: string) => void;
   radioFor: (account: Account, index: number) => RadioProps;
   onRename: (id: string, nickname: string | null) => Promise<void>;
 }) {
@@ -58,90 +64,52 @@ export function CardCarousel({
       cards.findIndex((c) => c.id === selectedId),
     ),
   );
-  // Set by the user's own pointer, wheel, touch or key input in the row. Only those scrolls
-  // commit a selection; the row's own centring scrolls never do.
-  const userGesture = useRef(false);
   const placed = useRef(false);
 
-  const settle = useEffectEvent(() => {
-    const i = centredIndex(scroller.current);
-    setActive(i);
-    if (!userGesture.current) return;
-    userGesture.current = false;
-    const id = cards[i]?.id;
-    if (id && id !== selectedId) onSelect(id);
-  });
-
-  // `scrollend` where the browser has it, a debounce on `scroll` where it does not.
+  // The emphasis (which card is active) follows the scroll. Scrolling never selects: only a
+  // click on a card, or the keyboard, changes the account scope.
   useEffect(() => {
     const s = scroller.current;
     if (!s) return;
-    const native = 'onscrollend' in window;
     let frame = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
-      // The emphasis follows the scroll live; the selection waits for the settle.
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         setActive(centredIndex(s));
       });
-      if (!native) {
-        clearTimeout(timer);
-        timer = setTimeout(settle, SETTLE_MS);
-      }
-    };
-    const onSettle = () => {
-      settle();
-    };
-    const onGesture = () => {
-      userGesture.current = true;
     };
     s.addEventListener('scroll', onScroll, { passive: true });
-    if (native) s.addEventListener('scrollend', onSettle);
-    for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) {
-      s.addEventListener(type, onGesture, { passive: true });
-    }
     return () => {
       cancelAnimationFrame(frame);
-      clearTimeout(timer);
       s.removeEventListener('scroll', onScroll);
-      s.removeEventListener('scrollend', onSettle);
-      for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) {
-        s.removeEventListener(type, onGesture);
-      }
     };
   }, []);
 
   // A card selected by click, keyboard or URL slides to the centre (placed at once on mount).
   const selectedIndex = cards.findIndex((c) => c.id === selectedId);
   useEffect(() => {
-    const s = scroller.current;
-    const el = slotsOf(s)[selectedIndex];
-    if (!s || !el) return;
-    const target = Math.min(
-      Math.max(0, el.offsetLeft + el.offsetWidth / 2 - s.clientWidth / 2),
-      s.scrollWidth - s.clientWidth,
+    scrollToCard(
+      scroller.current,
+      selectedIndex,
+      placed.current && !reduced ? 'smooth' : 'instant',
     );
-    if (Math.abs(target - s.scrollLeft) >= 1) {
-      s.scrollTo({ left: target, behavior: placed.current && !reduced ? 'smooth' : 'instant' });
-    }
     placed.current = true;
   }, [selectedIndex, reduced]);
 
   return (
     <div>
+      {/* One full-width card at a time, aligned with the strips above. The 4px of side padding
+          (cancelled by the negative margin) keeps the selection and focus rings unclipped. */}
       <div
         ref={scroller}
-        className="relative flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain py-3 [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-1 flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain px-1 py-3 [&::-webkit-scrollbar]:hidden"
       >
-        {/* Spacers let the first and last card reach the centre. */}
-        <span aria-hidden="true" className="w-[11%] shrink-0" />
         {cards.map((a, i) => (
           <div
             key={a.id}
             data-card-slot=""
             className={cn(
-              'ease-haven w-[78%] shrink-0 snap-center transition-[transform,opacity] duration-[var(--dur-base)]',
+              'ease-haven w-full shrink-0 snap-center transition-[transform,opacity] duration-[var(--dur-base)]',
               i !== active && 'scale-[0.94] opacity-60',
             )}
           >
@@ -154,21 +122,31 @@ export function CardCarousel({
             />
           </div>
         ))}
-        <span aria-hidden="true" className="w-[11%] shrink-0" />
       </div>
 
       {cards.length > 1 && (
-        <div aria-hidden="true" className="flex h-3 items-center justify-center gap-1.5">
+        // Pager dots: a click slides to that card. Like a swipe, it only browses; selecting
+        // is a click on the card. Mouse-only: the keyboard path is the radiogroup's arrows.
+        <div aria-hidden="true" className="flex h-4 items-center justify-center">
           {cards.map((a, i) => (
-            <motion.span
+            <button
               key={a.id}
-              layout={!reduced}
-              transition={SPRING}
-              className={cn(
-                'block h-1.5 rounded-full',
-                i === active ? 'ring-brand w-4 ring-1' : 'bg-neutral-dot w-1.5',
-              )}
-            />
+              type="button"
+              tabIndex={-1}
+              className="grid h-4 place-items-center px-[3px]"
+              onClick={() => {
+                scrollToCard(scroller.current, i, reduced ? 'instant' : 'smooth');
+              }}
+            >
+              <motion.span
+                layout={!reduced}
+                transition={SPRING}
+                className={cn(
+                  'block h-1.5 rounded-full',
+                  i === active ? 'ring-brand w-4 ring-1' : 'bg-neutral-dot w-1.5',
+                )}
+              />
+            </button>
           ))}
         </div>
       )}

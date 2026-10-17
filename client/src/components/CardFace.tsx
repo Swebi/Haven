@@ -21,9 +21,8 @@ import { Contactless, EmbossedMark, EmvChip, LineArt } from './CardArt';
 import { SelectionRing } from './SelectionRing';
 
 const BULLETS = String.fromCharCode(0x2022).repeat(4);
-/** Most a card tilts toward the pointer, in degrees. */
-const MAX_TILT = 6;
-const TILT_SPRING = { stiffness: 220, damping: 22 };
+/** Smooths the pointer for the parallax layers. */
+const POINTER_SPRING = { stiffness: 220, damping: 22 };
 const FLIP_SPRING = { type: 'spring', stiffness: 260, damping: 30 } as const;
 
 /**
@@ -32,9 +31,9 @@ const FLIP_SPRING = { type: 'spring', stiffness: 260, damping: 30 } as const;
  * both themes. Chip, contactless mark, the number as "•••• •••• •••• 3579" with a 1px emboss,
  * the nickname if any. No network logo (we do not know it), no bank name, no counts.
  *
- * Desktop: the active card tilts toward the pointer (springy, at most 6 degrees), its line art
- * and embossed mark shift at different depths, and a faint highlight follows the pointer while
- * hovering. Touch and reduced motion: none of that. The details button (or Enter / Space on the
+ * Desktop: on the active card the line art and embossed mark shift at different depths and a
+ * faint highlight follows the pointer while hovering. The card itself stays flat (no tilt).
+ * Touch and reduced motion: none of that. The details button (or Enter / Space on the
  * focused active card) flips it to the back; the button or Esc flips it back. Reduced motion
  * crossfades instead of flipping.
  */
@@ -47,14 +46,14 @@ export function CardFace({
 }: {
   account: Account;
   selected: boolean;
-  /** The centred card in the carousel. Only it tilts, flips and offers details. */
+  /** The centred card in the carousel. Only it reacts to the pointer, flips and offers details. */
   active: boolean;
   radio: RadioProps;
   onRename: (id: string, nickname: string | null) => Promise<void>;
 }) {
   const reduced = useReducedMotion();
   const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)');
-  const canTilt = finePointer && !reduced && active;
+  const pointerFx = finePointer && !reduced && active;
   const [flippedState, setFlipped] = useState(false);
   // A card that slides out of the centre shows its front again.
   const flipped = flippedState && active;
@@ -65,10 +64,8 @@ export function CardFace({
   // Pointer position over the card, 0..1 on each axis; 0.5 is the centre (rest).
   const px = useMotionValue(0.5);
   const py = useMotionValue(0.5);
-  const sx = useSpring(px, TILT_SPRING);
-  const sy = useSpring(py, TILT_SPRING);
-  const rotateY = useTransform(sx, [0, 1], [-MAX_TILT, MAX_TILT]);
-  const rotateX = useTransform(sy, [0, 1], [MAX_TILT, -MAX_TILT]);
+  const sx = useSpring(px, POINTER_SPRING);
+  const sy = useSpring(py, POINTER_SPRING);
   const artX = useTransform(sx, [0, 1], [-3, 3]);
   const artY = useTransform(sy, [0, 1], [-3, 3]);
   const markX = useTransform(sx, [0, 1], [-7, 7]);
@@ -89,7 +86,7 @@ export function CardFace({
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
-    if (!canTilt || e.pointerType !== 'mouse') return;
+    if (!pointerFx || e.pointerType !== 'mouse') return;
     const box = e.currentTarget.getBoundingClientRect();
     px.set((e.clientX - box.left) / box.width);
     py.set((e.clientY - box.top) / box.height);
@@ -133,7 +130,6 @@ export function CardFace({
     >
       <motion.div
         className="relative [transform-style:preserve-3d]"
-        style={canTilt ? { rotateX, rotateY } : undefined}
         animate={{ y: selected ? -4 : 0 }}
         transition={SPRING}
       >
@@ -153,7 +149,7 @@ export function CardFace({
             transition={{ duration: DURATION.fast }}
           >
             <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
-              <Parallax x={artX} y={artY} on={canTilt}>
+              <Parallax x={artX} y={artY} on={pointerFx}>
                 <LineArt
                   seed={a.id}
                   color={credit ? 'var(--card-line-credit)' : 'var(--card-ink)'}
@@ -161,7 +157,7 @@ export function CardFace({
                 />
               </Parallax>
               {credit && (
-                <Parallax x={markX} y={markY} on={canTilt}>
+                <Parallax x={markX} y={markY} on={pointerFx}>
                   <EmbossedMark surface={surface} />
                 </Parallax>
               )}
@@ -169,7 +165,7 @@ export function CardFace({
                 aria-hidden="true"
                 className="absolute inset-0"
                 style={{ backgroundImage: highlight }}
-                animate={{ opacity: hovering && canTilt ? 1 : 0 }}
+                animate={{ opacity: hovering && pointerFx ? 1 : 0 }}
                 transition={{ duration: DURATION.base }}
               />
             </div>
@@ -262,7 +258,7 @@ export function CardFace({
   );
 }
 
-/** A decorative layer that shifts with the pointer (parallax) while the card tilts. */
+/** A decorative layer that shifts with the pointer (parallax) while hovering. */
 function Parallax({
   x,
   y,

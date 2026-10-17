@@ -180,7 +180,6 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
           <CardCarousel
             cards={cards}
             selectedId={selectedKey === ALL ? null : selectedKey}
-            onSelect={select}
             radioFor={cardRadio}
             onRename={onRename}
           />
@@ -201,7 +200,7 @@ function AccountsSkeleton() {
     <div className="space-y-2" role="status" aria-label="Loading accounts and cards">
       <Skeleton className="h-14 w-full rounded-lg md:h-16" />
       <Skeleton className="h-14 w-full rounded-lg md:h-16" index={1} />
-      <Skeleton className="mx-auto mt-6 aspect-[1.586] w-[78%] rounded-xl" index={2} />
+      <Skeleton className="mt-6 aspect-[1.586] w-full rounded-xl" index={2} />
     </div>
   );
 }

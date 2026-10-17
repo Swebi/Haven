@@ -20,7 +20,7 @@ export function StatRow({ stats, dimmed }: { stats: CashflowMonth; dimmed: boole
   return (
     <div
       className={cn(
-        'mt-4 transition-opacity duration-200 sm:flex sm:items-start sm:gap-6',
+        'mt-10 transition-opacity duration-200 sm:flex sm:items-start sm:gap-6',
         dimmed && 'opacity-60',
       )}
     >

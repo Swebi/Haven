@@ -54,23 +54,28 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
             <InlineError message={`the overview did not load: ${error}`} onRetry={onRetry} />
           </div>
         ) : (
-          <div className="md:border-hairline min-w-0 md:border-l md:pl-8">
+          <div className="md:border-hairline flex min-w-0 flex-col md:border-l md:pl-8">
             {empty ? (
               <p className="text-muted-foreground flex h-56 items-center font-mono text-xs sm:h-64">
                 no payments yet. sync to pull your emails.
               </p>
             ) : (
-              <figure aria-label="money in and out per month for the last 6 months. use the month picker in the summary section to change the month.">
-                <div className="h-56 sm:h-64" aria-hidden="true">
-                  <ChartBoundary>
-                    <Suspense fallback={<ChartFallback />}>
-                      <OverviewChart
-                        window={window}
-                        highlight={inWindow ? month : null}
-                        onSelect={onSelect}
-                      />
-                    </Suspense>
-                  </ChartBoundary>
+              <figure
+                className="flex min-h-72 flex-1 flex-col"
+                aria-label="money in and out per month for the last 6 months. use the month picker in the summary section to change the month."
+              >
+                <div className="relative min-h-72 flex-1" aria-hidden="true">
+                  <div className="absolute inset-0">
+                    <ChartBoundary>
+                      <Suspense fallback={<ChartFallback />}>
+                        <OverviewChart
+                          window={window}
+                          highlight={inWindow ? month : null}
+                          onSelect={onSelect}
+                        />
+                      </Suspense>
+                    </ChartBoundary>
+                  </div>
                 </div>
                 {window && <ScreenReaderTable window={window} />}
               </figure>

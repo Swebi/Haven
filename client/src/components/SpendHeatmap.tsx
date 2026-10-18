@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { addDays, formatDayLong, formatDayShort, inRange, type DayRange } from '@/lib/day';
 import { formatRupeesShort, plural } from '@/lib/format';
@@ -265,91 +265,67 @@ function MonthGrid({ grid, cell }: { grid: HeatLayout; cell: CellRenderer }) {
   );
 }
 
-/** Narrowest a cell may get in the weeks layout before it wraps into another band. */
-const MIN_CELL = 22;
-const WEEK_GAP = 4;
-const LABEL_COL = 16;
-
-/**
- * Longer ranges: the GitHub layout (weeks as columns, 7 rows), wrapped into stacked bands so
- * the cells stay big enough to read and never scroll. Every band has the same column count, so
- * all cells share one size.
- */
-function WeeksGrid({ grid, cell }: { grid: HeatLayout; cell: CellRenderer; range: DayRange }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = frame.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    const ro = new ResizeObserver(() => {
-      setWidth(el.clientWidth);
-    });
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-    };
-  }, []);
-
-  const weeks = grid.lines.length;
-  const fit = Math.max(
-    1,
-    Math.floor((width - LABEL_COL) / (MIN_CELL + WEEK_GAP)),
-  );
-  const bands = width === 0 ? 1 : Math.ceil(weeks / fit);
-  const perBand = Math.ceil(weeks / bands);
+/** Longer ranges: the GitHub layout, weeks as columns, scrolling sideways when it overflows. */
+function WeeksGrid({
+  grid,
+  cell,
+  range,
+}: {
+  grid: HeatLayout;
+  cell: CellRenderer;
+  range: DayRange;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  // Open on the newest weeks, like GitHub.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [range.from, range.to]);
 
   return (
-    <div ref={frame} className="space-y-3 pt-1">
-      {Array.from({ length: bands }, (_, band) => {
-        const start = band * perBand;
-        return (
-          <div
-            key={band}
-            className="grid w-full gap-1"
-            style={{
-              gridTemplateColumns: `${String(LABEL_COL)}px repeat(${String(perBand)}, minmax(0, 1fr))`,
-              gridTemplateRows: 'auto repeat(7, auto)',
-            }}
+    <div ref={scroller} className="@container overflow-x-auto pt-1 pb-2">
+      <div
+        className="grid w-max gap-1.5"
+        style={{
+          // Cells are exactly the month grid's size, so the heatmap never changes size; long
+          // ranges scroll sideways.
+          gridTemplateColumns: `1.75rem repeat(${String(grid.lines.length)}, calc((100cqw - 1.75rem - 2.625rem) / 7))`,
+          gridTemplateRows: 'auto repeat(7, auto)',
+        }}
+      >
+        <span aria-hidden="true" className="bg-background sticky left-0 z-10" />
+        {grid.labels.map((label, col) => (
+          <span
+            key={`month-${String(col)}`}
+            aria-hidden="true"
+            className="text-muted-foreground h-4 overflow-visible font-mono text-[10px] leading-none whitespace-nowrap"
+            style={{ gridColumn: col + 2, gridRow: 1 }}
           >
-            <span aria-hidden="true" />
-            {Array.from({ length: perBand }, (_, i) => {
-              const label = grid.labels[start + i];
-              return label ? (
-                <span
-                  key={`month-${String(i)}`}
-                  aria-hidden="true"
-                  className="text-muted-foreground h-4 overflow-visible font-mono text-[10px] leading-none whitespace-nowrap"
-                  style={{ gridColumn: i + 2, gridRow: 1 }}
-                >
-                  {label}
-                </span>
-              ) : null;
-            })}
-            {WEEK_ROW_LABELS.map((label, row) => (
-              <span
-                key={`weekday-${String(row)}`}
-                aria-hidden="true"
-                className="text-muted-foreground flex items-center font-mono text-[10px] leading-none"
-                style={{ gridColumn: 1, gridRow: row + 2 }}
-              >
-                {label}
-              </span>
-            ))}
-            {grid.lines.slice(start, start + perBand).map((week, i) =>
-              week.map((day, row) => (
-                <span
-                  key={day?.date ?? `pad-${String(start + i)}-${String(row)}`}
-                  className="grid"
-                  style={{ gridColumn: i + 2, gridRow: row + 2 }}
-                >
-                  {cell(day, (start + i) * 7 + row)}
-                </span>
-              )),
-            )}
-          </div>
-        );
-      })}
+            {label}
+          </span>
+        ))}
+        {WEEK_ROW_LABELS.map((label, row) => (
+          <span
+            key={`weekday-${String(row)}`}
+            aria-hidden="true"
+            className="text-muted-foreground bg-background sticky left-0 z-10 flex items-center font-mono text-[10px] leading-none"
+            style={{ gridColumn: 1, gridRow: row + 2 }}
+          >
+            {label}
+          </span>
+        ))}
+        {grid.lines.map((week, col) =>
+          week.map((day, row) => (
+            <span
+              key={day?.date ?? `pad-${String(col)}-${String(row)}`}
+              className="grid"
+              style={{ gridColumn: col + 2, gridRow: row + 2 }}
+            >
+              {cell(day, col * 7 + row)}
+            </span>
+          )),
+        )}
+      </div>
     </div>
   );
 }

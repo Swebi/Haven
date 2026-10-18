@@ -27,10 +27,10 @@ const WEEKDAYS = ['m', 't', 'w', 't', 'f', 's', 's'];
 const WEEK_ROW_LABELS = ['m', '', 'w', '', 'f', '', ''];
 
 /** One cell size for every range and both layouts, so switching ranges never resizes them. */
-const CELL = 'size-[26px]';
-const RADIUS = 'rounded-[5px]';
+const CELL = 'size-[32px]';
+const RADIUS = 'rounded-[6px]';
 /** The selection stroke's rx: the cell radius plus the 2px it sits outside, minus half a pixel. */
-const RING_RADIUS = '6.5';
+const RING_RADIUS = '7.5';
 const METRIC_KEY = 'haven-heatmap-metric';
 
 function readMetric(): HeatMetric {
@@ -256,7 +256,7 @@ type CellRenderer = (day: HeatDay | null, index: number) => React.ReactNode;
 /** Up to 62 days: Monday-first weeks as rows. */
 function MonthGrid({ grid, cell }: { grid: HeatLayout; cell: CellRenderer }) {
   return (
-    <div className="grid w-max grid-cols-[1.75rem_repeat(7,26px)] gap-1">
+    <div className="grid w-max grid-cols-[1.75rem_repeat(7,32px)] gap-1">
       <span aria-hidden="true" />
       {WEEKDAYS.map((d, i) => (
         <span
@@ -303,11 +303,11 @@ function WeeksGrid({
       <div
         className="grid w-max gap-1"
         style={{
-          gridTemplateColumns: `1rem repeat(${String(grid.lines.length)}, 26px)`,
-          gridTemplateRows: 'auto repeat(7, 26px)',
+          gridTemplateColumns: `1rem repeat(${String(grid.lines.length)}, 32px)`,
+          gridTemplateRows: 'auto repeat(7, 32px)',
         }}
       >
-        <span aria-hidden="true" className="bg-background sticky left-0" />
+        <span aria-hidden="true" className="bg-background sticky left-0 z-10" />
         {grid.labels.map((label, col) => (
           <span
             key={`month-${String(col)}`}
@@ -322,7 +322,7 @@ function WeeksGrid({
           <span
             key={`weekday-${String(row)}`}
             aria-hidden="true"
-            className="text-muted-foreground bg-background sticky left-0 flex items-center font-mono text-[10px] leading-none"
+            className="text-muted-foreground bg-background sticky left-0 z-10 flex items-center font-mono text-[10px] leading-none"
             style={{ gridColumn: 1, gridRow: row + 2 }}
           >
             {label}

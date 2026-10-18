@@ -29,8 +29,8 @@ const value = (amount: string) => Number(amount);
 
 /**
  * Levels 1-4 are quartiles of the range's non-zero days, by rank, never linear: one huge
- * purchase lands in level 4 and every other day keeps its place in the order. Ties share a
- * level. A single non-zero day is level 4.
+ * purchase lands in level 4 and every other day keeps its place in the order. Ties share the
+ * higher level. A single non-zero day is level 4.
  */
 function levelsFor(values: number[]): (v: number) => HeatDay['level'] {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
@@ -38,10 +38,12 @@ function levelsFor(values: number[]): (v: number) => HeatDay['level'] {
   return (v) => {
     if (v <= 0 || n === 0) return 0;
     if (n === 1) return 4;
-    // How many non-zero days spent strictly less: 0 for the smallest, n - 1 for the largest.
-    let below = 0;
-    while (below < n && (sorted[below] ?? 0) < v) below += 1;
-    const p = below / (n - 1);
+    // Upper rank: how many other non-zero days are at or below this one (n - 1 for the
+    // largest). Ties take the higher rank, so a range where every day is equal reads strong,
+    // not faint.
+    let atOrBelow = 0;
+    while (atOrBelow < n && (sorted[atOrBelow] ?? 0) <= v) atOrBelow += 1;
+    const p = (atOrBelow - 1) / (n - 1);
     return (1 + Math.min(3, Math.floor(p * 4))) as HeatDay['level'];
   };
 }

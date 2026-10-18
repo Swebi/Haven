@@ -553,6 +553,18 @@ svg .mo-root:hover {
   --mo-amp: 0 !important;
   transform: none !important;
 }
+/* The blobatar's own idle loops (mo-shake, mo-breathe, mo-bob, mo-saccade, mo-blink, mo-wrap).
+   With --mo-amp held at 0 above, and every expression Haven uses at shake 0, each of them
+   computes an identity transform on every frame: they draw nothing but still restyle the SVG
+   60 times a second. Paused, the picture is the same and the idle page does no per-frame work.
+   mo-rock (the "thinking" eyes) is not paused. Performance only: see docs/performance. */
+.blob-live .mo-root,
+.blob-live .mo-breathe,
+.blob-live .mo-bob,
+.blob-live .mo-eyes,
+.blob-live .mo-eye > * {
+  animation-play-state: paused;
+}
 .blob-live .mo-eyes {
   transform-box: fill-box;
   transform-origin: center;

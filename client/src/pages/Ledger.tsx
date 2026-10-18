@@ -544,7 +544,7 @@ export function Ledger() {
                           updateParams({ incoming: incomingOnly ? null : '1' });
                         }}
                       >
-                        only incoming{' '}
+                        incoming{' '}
                         <span
                           className={cn('tabular-nums', !incomingOnly && 'text-muted-foreground')}
                         >
@@ -562,7 +562,7 @@ export function Ledger() {
                           updateParams({ untagged: untaggedOnly ? null : '1' });
                         }}
                       >
-                        only untagged{' '}
+                        untagged{' '}
                         <span
                           className={cn('tabular-nums', !untaggedOnly && 'text-muted-foreground')}
                         >

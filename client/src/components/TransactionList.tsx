@@ -70,7 +70,7 @@ export function TransactionList({
   return (
     <div className={cn('transition-opacity', dimmed && 'opacity-60')}>
       <div
-        className="label-mono border-hairline hidden gap-x-6 grid-cols-[96px_minmax(0,1.4fr)_120px_minmax(0,1fr)] border-b py-2 md:grid"
+        className="label-mono border-hairline hidden gap-x-6 grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] border-b py-2 md:grid"
         aria-hidden="true"
       >
         <span>date</span>
@@ -100,7 +100,7 @@ export function TransactionList({
                 transition={{ layout: SPRING }}
                 className={cn(
                   'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
-                  'md:min-h-[72px] md:py-3 md:grid-cols-[96px_minmax(0,1.4fr)_120px_minmax(0,1fr)] md:py-1.5',
+                  'md:min-h-16 md:py-2 md:grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
                 )}
               >
                 {washIds.has(t.id) && (
@@ -108,8 +108,8 @@ export function TransactionList({
                 )}
                 <span className="text-muted-foreground order-3 font-mono text-xs tabular-nums md:order-none">
                   {formatDay(t.txnDate)}
-                  {formatTime(t.receivedAt) && (
-                    <span className="hidden text-[11px] md:block">{formatTime(t.receivedAt)}</span>
+                  {formatTime(t.receivedAt, t.txnDate) && (
+                    <span className="hidden text-[11px] md:block">{formatTime(t.receivedAt, t.txnDate)}</span>
                   )}
                 </span>
                 <span className="order-1 min-w-0 md:order-none">

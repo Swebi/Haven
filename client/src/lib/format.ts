@@ -54,11 +54,19 @@ const TIME = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Kolkata',
 });
 
-/** "7:15 pm" in India time (no per-user timezone yet), lowercase like every other label. */
-export function formatTime(timestamp: string | null | undefined): string | null {
+const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/**
+ * "7:15 pm" in India time (no per-user timezone yet), lowercase like every other label. The time
+ * is when Gmail received the alert, which lands within seconds of the payment. Rows imported by
+ * the reparse script only know when the email was re-read, so a timestamp that falls on another
+ * day than the payment is not the payment's time: return null and show no time at all.
+ */
+export function formatTime(timestamp: string | null | undefined, txnDate: string): string | null {
   if (!timestamp) return null;
   const date = new Date(timestamp);
-  return Number.isNaN(date.getTime()) ? null : TIME.format(date).toLowerCase();
+  if (Number.isNaN(date.getTime()) || IST_DAY.format(date) !== txnDate) return null;
+  return TIME.format(date).toLowerCase();
 }
 
 /** Haven's calendar: the alerts are Indian, so "this month" is the month in India. */

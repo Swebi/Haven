@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { moneyToString } from '../lib/money.js';
-import { addDays, dayParam, dayRange, dayToDate, rangeQuery } from '../lib/day.js';
+import { addDays, dayParam, dayRange, rangeQuery } from '../lib/day.js';
 import { accountIdParam, toDateOnly } from '../lib/month.js';
 import { prisma, Prisma } from '../lib/prisma.js';
-import { serializeTransaction, transactionInclude } from '../lib/serialize.js';
+import { serializeTransaction } from '../lib/serialize.js';
 import { notFound } from '../lib/errors.js';
 import { currentUser } from '../middleware/auth.js';
 import { spentByDay, spentForRange } from '../services/cashflow.js';
+import { defaultDir, dirParam, listTransactions, sortParam } from '../services/transaction-list.js';
 import { tagTransaction } from '../services/tagging.js';
 
 export const dataRouter = Router();
@@ -35,10 +36,13 @@ dataRouter.get('/months', async (req, res) => {
   res.json({ months: rows, firstDate });
 });
 
-/** Optional ?day= inside the range: the heatmap's day filter. A day outside it matches nothing. */
-function txnDateFilter(from: string, to: string, day: string | undefined) {
+/**
+ * The list's dates: the range, or the heatmap's ?day= inside it. A day outside the range
+ * matches nothing (an empty [day, day) window).
+ */
+function listDates(from: string, to: string, day: string | undefined) {
   if (day === undefined) return dayRange(from, to);
-  return day >= from && day <= to ? dayToDate(day) : dayRange(day, addDays(day, -1));
+  return day >= from && day <= to ? dayRange(day, day) : dayRange(day, addDays(day, -1));
 }
 
 const listQuery = z.object({
@@ -48,25 +52,37 @@ const listQuery = z.object({
   /** A group's id: payments tagged with the group or any of its subcategories. */
   group: z.string().min(1).max(64).optional(),
   day: dayParam.optional(),
+  sort: sortParam,
+  dir: dirParam,
+  /** From the previous page's `nextCursor`. */
+  cursor: z.string().min(1).max(2000).optional(),
 });
 
+/**
+ * One page (50 rows) of the list, sorted by `sort`/`dir` on the server. `nextCursor` is null on
+ * the last page. The figures (hero, rows, heatmap, counts) come from their own endpoints, so the
+ * page never has to load every payment of a long range.
+ */
 dataRouter.get('/transactions', async (req, res) => {
   const { id: userId } = currentUser(req);
   const { from, to } = rangeQuery.parse(req.query);
-  const { untagged, incoming, accountId, group, day } = listQuery.parse(req.query);
-  const transactions = await prisma.transaction.findMany({
-    where: {
+  const q = listQuery.parse(req.query);
+  const dates = listDates(from, to, q.day);
+  const { transactions, nextCursor } = await listTransactions(
+    {
       userId,
-      txnDate: txnDateFilter(from, to, day),
-      ...(untagged === '1' ? { categoryId: null } : {}),
-      ...(incoming === '1' ? { direction: 'CREDIT' as const } : {}),
-      ...(accountId ? { accountId } : {}),
-      ...(group ? { category: { OR: [{ id: group }, { parentId: group }] } } : {}),
+      start: dates.gte,
+      end: dates.lt,
+      untagged: q.untagged === '1',
+      incoming: q.incoming === '1',
+      accountId: q.accountId ?? null,
+      groupId: q.group ?? null,
     },
-    include: transactionInclude,
-    orderBy: [{ txnDate: 'desc' }, { receivedAt: 'desc' }, { id: 'asc' }],
-  });
-  res.json({ transactions: transactions.map(serializeTransaction) });
+    q.sort,
+    q.dir ?? defaultDir(q.sort),
+    q.cursor,
+  );
+  res.json({ transactions: transactions.map(serializeTransaction), nextCursor });
 });
 
 /**
@@ -80,16 +96,18 @@ dataRouter.get('/counts', async (req, res) => {
   const { accountId, day } = z
     .object({ accountId: accountIdParam, day: dayParam.optional() })
     .parse(req.query);
-  const where = {
-    userId,
-    txnDate: txnDateFilter(from, to, day),
-    ...(accountId ? { accountId } : {}),
-  };
-  const [count, untagged, incoming] = await Promise.all([
-    prisma.transaction.count({ where }),
-    prisma.transaction.count({ where: { ...where, categoryId: null } }),
-    prisma.transaction.count({ where: { ...where, direction: 'CREDIT' } }),
-  ]);
+  const { gte, lt } = listDates(from, to, day);
+  // One pass over the range (the userId + txnDate index) for all three counts.
+  const [row] = await prisma.$queryRaw<{ count: number; untagged: number; incoming: number }[]>`
+    SELECT count(*)::int AS count,
+           (count(*) FILTER (WHERE "categoryId" IS NULL))::int AS untagged,
+           (count(*) FILTER (WHERE direction = 'CREDIT'))::int AS incoming
+    FROM "Transaction"
+    WHERE "userId" = ${userId}
+      AND "txnDate" >= ${gte}::date
+      AND "txnDate" < ${lt}::date
+      AND (${accountId ?? null}::text IS NULL OR "accountId" = ${accountId ?? null}::text)`;
+  const { count = 0, untagged = 0, incoming = 0 } = row ?? {};
   res.json({ count, untagged, incoming });
 });
 
@@ -154,7 +172,6 @@ dataRouter.get('/summary', async (req, res) => {
     categoryId: string;
     name: string;
     icon: string;
-    kind: string;
     total: Prisma.Decimal;
     children: Bucket[];
   }
@@ -175,7 +192,6 @@ dataRouter.get('/summary', async (req, res) => {
       categoryId: root.id,
       name: root.name,
       icon: root.icon,
-      kind: root.kind,
       total: zero,
       children: [],
     };
@@ -199,20 +215,16 @@ dataRouter.get('/summary', async (req, res) => {
     children: g.children.sort(byTotalDesc).map((c) => ({ ...c, total: moneyToString(c.total) })),
   });
 
-  const all = [...groups.values()].sort(byTotalDesc);
-  const spend = all.filter((g) => g.kind === 'EXPENSE');
-  const movement = all.filter((g) => g.kind === 'MOVEMENT');
-  const sumOf = (list: Group[]) => list.reduce((acc, g) => acc.plus(g.total), zero);
+  // Every debit group is spending, MOVEMENT (savings, investments, transfers) included.
+  const spend = [...groups.values()].sort(byTotalDesc);
 
   res.json({
     from,
     to,
-    // Spent = every non-MOVEMENT debit, untagged included, so the total is the full amount
-    // even before tagging. Movement is reported next to it, never inside it.
+    // Spent = every debit, untagged included, so the total is the full amount even before
+    // tagging, and the rows below add up to it.
     total: moneyToString(spent),
     spend: spend.map(wire),
-    movement: movement.map(wire),
-    movedTotal: moneyToString(sumOf(movement)),
     // The count only decides whether the Untagged row shows; the page never prints it.
     untagged: { total: moneyToString(untaggedTotal), count: untaggedCount },
   });

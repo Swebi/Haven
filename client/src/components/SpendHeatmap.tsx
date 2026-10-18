@@ -8,7 +8,6 @@ import { DURATION, EASE_OUT } from '@/lib/motion';
 import type { DaysResponse } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { SelectionRing } from './SelectionRing';
-import { Button } from './ui/button';
 import { Skeleton } from './Skeleton';
 
 interface Props {
@@ -26,11 +25,11 @@ const WEEKDAYS = ['m', 't', 'w', 't', 'f', 's', 's'];
 /** The weeks layout labels every other row, like GitHub. */
 const WEEK_ROW_LABELS = ['m', '', 'w', '', 'f', '', ''];
 
-/** One cell size for every range and both layouts, so switching ranges never resizes them. */
-const CELL = 'size-[32px]';
-const RADIUS = 'rounded-[6px]';
-/** The selection stroke's rx: the cell radius plus the 2px it sits outside, minus half a pixel. */
-const RING_RADIUS = '7.5';
+/** Square cells that share the column's full width (the weeks layout scrolls below 14px). */
+const CELL = 'aspect-square w-full';
+const RADIUS = 'rounded-[20%]';
+/** The selection stroke's rx, as a share of the cell like the cell's own radius. */
+const RING_RADIUS = '22%';
 const METRIC_KEY = 'haven-heatmap-metric';
 
 function readMetric(): HeatMetric {
@@ -210,22 +209,6 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
 
   return (
     <div ref={frame} className="relative space-y-3">
-      <div className="flex" role="group" aria-label="heatmap shows">
-        {(['spent', 'payments'] as const).map((m) => (
-          <Button
-            key={m}
-            variant={metric === m ? 'default' : 'ghost'}
-            size="xs"
-            className={cn('px-2.5', metric !== m && 'text-muted-foreground')}
-            aria-pressed={metric === m}
-            onClick={() => {
-              setMetric(m);
-            }}
-          >
-            {m}
-          </Button>
-        ))}
-      </div>
       <div
         role="group"
         aria-label={metric === 'spent' ? 'spending per day' : 'payments per day'}
@@ -247,6 +230,7 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
           {tooltipText(tip.day, metric)}
         </div>
       )}
+      <MetricSwitch metric={metric} onChange={setMetric} />
     </div>
   );
 }
@@ -256,7 +240,7 @@ type CellRenderer = (day: HeatDay | null, index: number) => React.ReactNode;
 /** Up to 62 days: Monday-first weeks as rows. */
 function MonthGrid({ grid, cell }: { grid: HeatLayout; cell: CellRenderer }) {
   return (
-    <div className="grid w-max grid-cols-[1.75rem_repeat(7,32px)] gap-1">
+    <div className="grid w-full grid-cols-[1.75rem_repeat(7,minmax(0,1fr))] gap-1.5">
       <span aria-hidden="true" />
       {WEEKDAYS.map((d, i) => (
         <span
@@ -301,10 +285,10 @@ function WeeksGrid({
   return (
     <div ref={scroller} className="overflow-x-auto pt-1 pb-2">
       <div
-        className="grid w-max gap-1"
+        className="grid w-full gap-1"
         style={{
-          gridTemplateColumns: `1rem repeat(${String(grid.lines.length)}, 32px)`,
-          gridTemplateRows: 'auto repeat(7, 32px)',
+          gridTemplateColumns: `1rem repeat(${String(grid.lines.length)}, minmax(14px, 1fr))`,
+          gridTemplateRows: 'auto repeat(7, auto)',
         }}
       >
         <span aria-hidden="true" className="bg-background sticky left-0 z-10" />
@@ -340,6 +324,66 @@ function WeeksGrid({
           )),
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * What the cells measure: a small switch under the grid, "spent" off, "payments" on. The labels
+ * toggle it too. Neutral ink, not the accent: it changes the view, it is not a filter.
+ */
+function MetricSwitch({
+  metric,
+  onChange,
+}: {
+  metric: HeatMetric;
+  onChange: (metric: HeatMetric) => void;
+}) {
+  const on = metric === 'payments';
+  const flip = () => {
+    onChange(on ? 'spent' : 'payments');
+  };
+  return (
+    <div className="flex items-center justify-end gap-2 font-mono text-[11px]">
+      <span
+        aria-hidden="true"
+        onClick={flip}
+        className={cn(
+          'cursor-pointer select-none',
+          on ? 'text-muted-foreground' : 'text-foreground',
+        )}
+      >
+        spent
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="show payments per day instead of spending"
+        onClick={flip}
+        className={cn(
+          'border-hairline bg-muted relative h-3.5 w-6 shrink-0 cursor-pointer rounded-full border',
+          'focus-visible:outline-ring outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid',
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'bg-foreground ease-haven absolute top-1/2 left-[2px] size-2 -translate-y-1/2 rounded-full transition-transform duration-200 motion-reduce:transition-none',
+            on && 'translate-x-[10px]',
+          )}
+        />
+      </button>
+      <span
+        aria-hidden="true"
+        onClick={flip}
+        className={cn(
+          'cursor-pointer select-none',
+          on ? 'text-foreground' : 'text-muted-foreground',
+        )}
+      >
+        payments
+      </span>
     </div>
   );
 }

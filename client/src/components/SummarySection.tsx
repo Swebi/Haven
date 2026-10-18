@@ -1,4 +1,3 @@
-import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
 import { bankFor } from '@/lib/banks';
@@ -55,10 +54,8 @@ export function SummarySection({
   activeGroupId,
   onFilterGroup,
 }: Props) {
-  const [movementOpen, setMovementOpen] = useState(false);
   const reduced = useReducedMotion();
   const untagged = summary?.untagged;
-  const hasMovement = summary !== null && summary.movement.length > 0;
 
   return (
     <section aria-labelledby="summary-heading" className="space-y-8">
@@ -89,25 +86,6 @@ export function SummarySection({
                 <span className="text-currency">₹</span>
                 <AmountCountUp amount={summary.total} />
               </p>
-              {hasMovement && (
-                <button
-                  type="button"
-                  aria-expanded={movementOpen}
-                  onClick={() => {
-                    setMovementOpen((o) => !o);
-                  }}
-                  className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-4 flex items-center gap-1.5 rounded-sm font-mono text-xs transition-colors outline-none focus-visible:ring-[3px]"
-                >
-                  ₹{formatAmount(summary.movedTotal)} moved: transfers, savings, investments
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      'size-3.5 transition-transform duration-200',
-                      movementOpen && 'rotate-180',
-                    )}
-                  />
-                </button>
-              )}
             </div>
             {heatmap}
           </div>
@@ -124,7 +102,7 @@ export function SummarySection({
               }}
               exit={{ opacity: 0, y: reduced ? 0 : -6, transition: { duration: DURATION.fast } }}
             >
-              {summary.spend.length === 0 && (untagged?.count ?? 0) === 0 && !hasMovement ? (
+              {summary.spend.length === 0 && (untagged?.count ?? 0) === 0 ? (
                 <p className="text-muted-foreground text-sm">
                   no debits {phrase}. pick another range, or rescan a month from the sync menu.
                 </p>
@@ -173,32 +151,6 @@ export function SummarySection({
                       </li>
                     )}
                   </ul>
-
-                  <AnimatePresence initial={false}>
-                    {hasMovement && movementOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ height: SPRING, opacity: { duration: DURATION.base } }}
-                        className="overflow-hidden"
-                      >
-                        <p className="label-mono mt-6 pb-1">moved, not spent</p>
-                        <ul className="text-muted-foreground">
-                          {summary.movement.map((g) => (
-                            <GroupRow
-                              key={g.categoryId}
-                              group={g}
-                              largest={summary.movement[0]?.total ?? '0'}
-                              active={activeGroupId === g.categoryId}
-                              onFilter={onFilterGroup}
-                              muted
-                            />
-                          ))}
-                        </ul>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
                 </>
               )}
             </motion.div>

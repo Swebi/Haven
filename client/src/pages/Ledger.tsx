@@ -17,11 +17,12 @@ import { SyncStage, type SyncOutcome } from '@/components/SyncStage';
 import { InlineError, SummarySection } from '@/components/SummarySection';
 import { SyncButton } from '@/components/SyncButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { TransactionList } from '@/components/TransactionList';
+import { TransactionList, type Sort } from '@/components/TransactionList';
 import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
 import { useAiTagging } from '@/hooks/useAiTagging';
 import { useApi } from '@/hooks/useApi';
+import { usePagedApi } from '@/hooks/usePagedApi';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSync } from '@/hooks/useSync';
 import { ApiError, api, errorMessage } from '@/lib/api';
@@ -49,6 +50,12 @@ import type {
   SyncStatus,
   Transaction,
 } from '@/lib/types';
+
+/** One page of GET /transactions. */
+function readTransactionsPage(body: unknown) {
+  const page = body as { transactions: Transaction[]; nextCursor: string | null };
+  return { items: page.transactions, nextCursor: page.nextCursor };
+}
 
 const GOOGLE_REDIRECT_MESSAGES: Record<string, string> = {
   denied: 'Gmail was not connected because access was declined on the Google screen.',
@@ -160,12 +167,17 @@ export function Ledger() {
     `days?${rangeQuery}${accountQuery}`,
   );
   const listKey = `${rangeQuery}${dayQuery}`;
-  const txns = useApi<{ transactions: Transaction[] }>(
+  // The list loads 50 rows at a time as it scrolls (usePagedApi), sorted by the API. A new
+  // sort keeps the rows dimmed until the first page of the new order arrives.
+  const [sort, setSort] = useState<Sort | null>(null);
+  const sortQuery = sort ? `&sort=${sort.key}&dir=${sort.dir}` : '';
+  const txns = usePagedApi<Transaction>(
     ready
-      ? `/transactions?${rangeQuery}${dayQuery}${untaggedOnly ? '&untagged=1' : ''}${incomingOnly ? '&incoming=1' : ''}${accountQuery}${groupQuery}`
+      ? `/transactions?${rangeQuery}${dayQuery}${untaggedOnly ? '&untagged=1' : ''}${incomingOnly ? '&incoming=1' : ''}${accountQuery}${groupQuery}${sortQuery}`
       : null,
     txnVersion,
     listKey,
+    readTransactionsPage,
   );
 
   const reloadAll = useCallback(() => {
@@ -342,43 +354,41 @@ export function Ledger() {
       x.id !== t.id &&
       x.merchantKey === t.merchantKey &&
       x.taggedBy !== 'USER';
-    for (const x of txns.data?.transactions ?? []) {
+    for (const x of txns.items ?? []) {
       if (x.id === t.id || rulesApply(x)) changed.add(x.id);
     }
     setWash((w) => ({ ids: changed, n: w.n + 1 }));
-    txns.setData((d) =>
-      d
-        ? {
-            transactions: d.transactions
-              .map((x) => {
-                if (x.id === t.id) {
-                  return {
-                    ...x,
-                    ...noteChange,
-                    category,
-                    categoryId: category?.id ?? null,
-                    taggedBy: category ? ('USER' as const) : null,
-                  };
-                }
-                if (rulesApply(x)) {
-                  return {
-                    ...x,
-                    category,
-                    categoryId: category?.id ?? null,
-                    taggedBy: 'RULE' as const,
-                  };
-                }
-                return x;
-              })
-              // With "only untagged" on, a tagged row leaves the list (it collapses out).
-              .filter((x) => !(untaggedOnly && x.categoryId !== null))
-              // With a group filter on, a row moved to another group leaves the list.
-              .filter(
-                (x) =>
-                  !(groupId && x.category && (x.category.group?.id ?? x.category.id) !== groupId),
-              ),
-          }
-        : d,
+    txns.setItems((items) =>
+      items
+        ? items
+            .map((x) => {
+              if (x.id === t.id) {
+                return {
+                  ...x,
+                  ...noteChange,
+                  category,
+                  categoryId: category?.id ?? null,
+                  taggedBy: category ? ('USER' as const) : null,
+                };
+              }
+              if (rulesApply(x)) {
+                return {
+                  ...x,
+                  category,
+                  categoryId: category?.id ?? null,
+                  taggedBy: 'RULE' as const,
+                };
+              }
+              return x;
+            })
+            // With "only untagged" on, a tagged row leaves the list (it collapses out).
+            .filter((x) => !(untaggedOnly && x.categoryId !== null))
+            // With a group filter on, a row moved to another group leaves the list.
+            .filter(
+              (x) =>
+                !(groupId && x.category && (x.category.group?.id ?? x.category.id) !== groupId),
+            )
+        : items,
     );
     api<{ updatedOthers: number }>(`/transactions/${t.id}`, {
       method: 'PATCH',
@@ -690,9 +700,9 @@ export function Ledger() {
                         setTxnVersion((v) => v + 1);
                       }}
                     />
-                  ) : !txns.data ? (
+                  ) : !txns.items ? (
                     <TransactionsSkeleton />
-                  ) : txns.data.transactions.length === 0 ? (
+                  ) : txns.items.length === 0 ? (
                     <div className="space-y-3 py-10">
                       {untaggedOnly ? (
                         <>
@@ -736,9 +746,15 @@ export function Ledger() {
                   ) : (
                     <>
                       <TransactionList
-                        transactions={txns.data.transactions}
+                        transactions={txns.items}
                         catalog={catalog}
                         dimmed={txns.loading}
+                        sort={sort}
+                        onSort={setSort}
+                        hasMore={txns.hasMore}
+                        loadingMore={txns.loadingMore}
+                        moreError={txns.moreError}
+                        onLoadMore={txns.loadMore}
                         collapseTagged={untaggedOnly}
                         washIds={wash.ids}
                         washKey={wash.n}

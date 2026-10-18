@@ -141,12 +141,9 @@ export interface Summary {
   /** The range the numbers are for (`to` clamped to today). */
   from: string;
   to: string;
-  /** Spent: EXPENSE categories only. */
+  /** Spent: every debit (MOVEMENT included), untagged too. */
   total: string;
   spend: SummaryGroup[];
-  /** Money moved, not spent: transfers, savings, investments, loans. */
-  movement: SummaryGroup[];
-  movedTotal: string;
   /** `count` only decides whether the Untagged row shows; it is never printed. */
   untagged: { total: string; count: number };
 }

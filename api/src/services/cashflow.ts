@@ -8,13 +8,14 @@ import { prisma, Prisma } from '../lib/prisma.js';
  * summary's "spent" total all come from this one function, so they can never disagree.
  *
  * - incoming = CREDIT payments whose category kind is not MOVEMENT (untagged credits count).
- * - outgoing = DEBIT payments whose category kind is not MOVEMENT (untagged debits count).
- *   This is the summary's "spent" total (`spentForRange`) and the heatmap's days (`spentByDay`).
+ * - outgoing = EVERY DEBIT payment, MOVEMENT included (untagged debits count). Money that
+ *   leaves for savings, investments or a transfer is still money out. This is the summary's
+ *   "spent" total (`spentForRange`) and the heatmap's days (`spentByDay`).
  * - net      = incoming - outgoing.
  *
- * MOVEMENT (self transfer, savings, investment, lent, return) is money moved, not earned or
- * spent, and is excluded from all three. A payment's kind is its group's kind (a subcategory
- * rolls up to its root), the same rule the summary uses.
+ * Only a MOVEMENT credit (a transfer back in, a returned loan) is left out, so moving money
+ * between your own accounts never reads as income. A payment's kind is its group's kind (a
+ * subcategory rolls up to its root), the same rule the summary uses.
  */
 export interface CashflowMonth {
   /** YYYY-MM */
@@ -22,7 +23,7 @@ export interface CashflowMonth {
   incoming: Prisma.Decimal;
   outgoing: Prisma.Decimal;
   net: Prisma.Decimal;
-  /** How many payments make up incoming / outgoing (same rules: MOVEMENT excluded). */
+  /** How many payments make up incoming / outgoing (same rules as the amounts). */
   incomingCount: number;
   outgoingCount: number;
 }
@@ -37,7 +38,7 @@ interface Row {
 
 /**
  * The payments that count toward in and out: everything in [start, end) (date-only, IST days,
- * `end` exclusive) for the user and optional account, minus MOVEMENT. A payment's kind is its
+ * `end` exclusive) for the user and optional account, minus MOVEMENT credits. A payment's kind is its
  * group's kind. Untagged payments have no kind and always count. Every query below reads this
  * one CTE, so the month rows, a range's "spent" and the per-day heatmap can never disagree.
  */
@@ -52,7 +53,8 @@ function flowsCte(userId: string, start: string, end: string, accountId: string 
         AND t."txnDate" >= ${start}::date
         AND t."txnDate" < ${end}::date
         AND (${accountId}::text IS NULL OR t."accountId" = ${accountId}::text)
-        AND COALESCE(g.kind, c.kind) IS DISTINCT FROM 'MOVEMENT'::"CategoryKind"
+        AND (t.direction = 'DEBIT'
+          OR COALESCE(g.kind, c.kind) IS DISTINCT FROM 'MOVEMENT'::"CategoryKind")
     )`;
 }
 
@@ -161,7 +163,7 @@ export async function spentByDay(
       GROUP BY "txnDate"`,
   ]);
   const byDate = new Map(spent.map((r) => [r.date, r]));
-  // Every day with a payment has a count; a day of only MOVEMENT has no "spent" row.
+  // Every day with a payment has a count; a day of only MOVEMENT credits has no "spent" row.
   return counts
     .map((c) => {
       const s = byDate.get(c.date);

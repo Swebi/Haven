@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { maskLast4 } from '@/lib/banks';
 import { forDirection, type Catalog } from '@/lib/categories';
 import { formatAmount, formatDay, formatTime, formatVendor } from '@/lib/format';
@@ -9,6 +9,7 @@ import { suggestCategory } from '@/lib/suggest';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
 import { cn, FOCUS_RING } from '@/lib/utils';
 import { CategoryCombobox } from './CategoryCombobox';
+import { Skeleton } from './Skeleton';
 import { TagSource } from './TagSource';
 import type { NewCategoryInput } from './CreateCategoryForm';
 
@@ -30,32 +31,21 @@ interface Props {
     options?: { note?: string | null; applyToVendor?: boolean },
   ) => void;
   onCreateCategory: (input: NewCategoryInput) => Promise<CategoryNode>;
+  /** The server's order: null = newest first. The header toggles it; the API sorts. */
+  sort: Sort | null;
+  onSort: (sort: Sort | null) => void;
+  /** More pages exist; the list asks for the next one as its end nears the viewport. */
+  hasMore: boolean;
+  loadingMore: boolean;
+  moreError: string | null;
+  onLoadMore: () => void;
 }
 
-type SortKey = 'date' | 'vendor' | 'amount' | 'category';
-type SortDir = 'asc' | 'desc';
-
-function compareBy(key: SortKey, a: Transaction, b: Transaction): number {
-  switch (key) {
-    case 'date':
-      return (
-        a.txnDate.localeCompare(b.txnDate) || a.receivedAt.localeCompare(b.receivedAt)
-      );
-    case 'vendor':
-      return formatVendor(a.merchant).localeCompare(formatVendor(b.merchant), undefined, {
-        sensitivity: 'base',
-      });
-    case 'amount': {
-      // Exact two-decimal strings: compare as integers of paise, never floats.
-      const x = BigInt(a.amount.replace('.', ''));
-      const y = BigInt(b.amount.replace('.', ''));
-      return x < y ? -1 : x > y ? 1 : 0;
-    }
-    case 'category':
-      return (a.category?.name ?? '').localeCompare(b.category?.name ?? '', undefined, {
-        sensitivity: 'base',
-      });
-  }
+export type SortKey = 'date' | 'vendor' | 'amount' | 'category';
+export type SortDir = 'asc' | 'desc';
+export interface Sort {
+  key: SortKey;
+  dir: SortDir;
 }
 
 /** On first load only the first dozen rows rise in, one after another. */
@@ -63,7 +53,7 @@ const STAGGER_ROWS = 12;
 const STAGGER_SECONDS = 0.035;
 
 export function TransactionList({
-  transactions: unsorted,
+  transactions,
   catalog,
   dimmed,
   collapseTagged,
@@ -71,23 +61,37 @@ export function TransactionList({
   washKey,
   onTag,
   onCreateCategory,
+  sort,
+  onSort,
+  hasMore,
+  loadingMore,
+  moreError,
+  onLoadMore,
 }: Props) {
-  // null = the API's order (newest first).
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
-  const transactions = useMemo(() => {
-    if (!sort) return unsorted;
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    return [...unsorted].sort((a, b) => {
-      // Untagged rows stay at the bottom of a category sort in either direction.
-      if (sort.key === 'category' && !a.category !== !b.category) return a.category ? -1 : 1;
-      return sign * compareBy(sort.key, a, b);
-    });
-  }, [unsorted, sort]);
+  // The whole range is never in the browser, so sorting is the API's job: the header only
+  // picks the order and the list reloads from the first page.
   const toggleSort = (key: SortKey) => {
-    setSort((cur) =>
-      cur?.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' },
+    onSort(
+      sort?.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' },
     );
   };
+
+  // Infinite scroll: when the end of the list comes within ~2 screens, fetch the next page.
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || !hasMore || loadingMore || moreError) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) onLoadMore();
+      },
+      { rootMargin: '1200px 0px' },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasMore, loadingMore, moreError, onLoadMore, transactions.length]);
   const [sheet, setSheet] = useState<{ id: string; query: string } | null>(null);
   const sheetTxn = sheet ? transactions.find((t) => t.id === sheet.id) : undefined;
   // Each payment only sees categories that fit its direction: debits never get Income.
@@ -112,13 +116,23 @@ export function TransactionList({
 
   return (
     <div className={cn('transition-opacity', dimmed && 'opacity-60')}>
-      <div
-        className="label-mono border-hairline hidden gap-x-6 grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] border-b py-2 md:grid"
-      >
+      <div className="label-mono border-hairline hidden grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] gap-x-6 border-b py-2 md:grid">
         <SortHeader label="date" k="date" sort={sort} onSort={toggleSort} />
         <SortHeader label="vendor" k="vendor" sort={sort} onSort={toggleSort} />
-        <SortHeader label="amount" k="amount" sort={sort} onSort={toggleSort} className="justify-end" />
-        <SortHeader label="category" k="category" sort={sort} onSort={toggleSort} className="pl-2.5" />
+        <SortHeader
+          label="amount"
+          k="amount"
+          sort={sort}
+          onSort={toggleSort}
+          className="justify-end"
+        />
+        <SortHeader
+          label="category"
+          k="category"
+          sort={sort}
+          onSort={toggleSort}
+          className="pl-2.5"
+        />
       </div>
       <ul aria-label="transactions" className="relative">
         <AnimatePresence mode="popLayout">
@@ -142,7 +156,7 @@ export function TransactionList({
                 transition={{ layout: SPRING }}
                 className={cn(
                   'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
-                  'md:min-h-[58px] md:py-1.5 md:grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
+                  'md:min-h-[58px] md:grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
                 )}
               >
                 {washIds.has(t.id) && (
@@ -151,7 +165,9 @@ export function TransactionList({
                 <span className="text-muted-foreground order-3 font-mono text-xs tabular-nums md:order-none">
                   {formatDay(t.txnDate)}
                   {formatTime(t.receivedAt, t.txnDate) && (
-                    <span className="hidden text-[11px] md:block">{formatTime(t.receivedAt, t.txnDate)}</span>
+                    <span className="hidden text-[11px] md:block">
+                      {formatTime(t.receivedAt, t.txnDate)}
+                    </span>
                   )}
                 </span>
                 <span className="order-1 min-w-0 md:order-none">
@@ -211,6 +227,30 @@ export function TransactionList({
           })}
         </AnimatePresence>
       </ul>
+      <div ref={end} aria-hidden="true" />
+      {loadingMore && (
+        <ul aria-busy="true" aria-label="loading more payments">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="border-hairline flex items-center gap-4 border-b py-4">
+              <Skeleton className="h-3 w-12" index={i} />
+              <Skeleton className="h-3 flex-1" index={i + 1} />
+              <Skeleton className="h-3 w-16" index={i + 2} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {moreError && (
+        <p className="flex flex-wrap items-center gap-3 py-4 font-mono text-xs" role="alert">
+          more payments did not load: {moreError}
+          <button
+            type="button"
+            onClick={onLoadMore}
+            className="focus-visible:ring-ring/50 rounded-sm underline underline-offset-4 outline-none focus-visible:ring-[3px]"
+          >
+            try again
+          </button>
+        </p>
+      )}
       {sheetTxn && (
         <Suspense fallback={null}>
           <TagSheet
@@ -268,7 +308,7 @@ function SortHeader({
           onSort(k);
         }}
         className={cn(
-          'group flex min-w-0 cursor-pointer items-center gap-1 rounded-sm hover:text-foreground',
+          'group hover:text-foreground flex min-w-0 cursor-pointer items-center gap-1 rounded-sm',
           FOCUS_RING,
           className,
         )}

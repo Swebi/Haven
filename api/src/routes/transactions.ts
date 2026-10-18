@@ -14,10 +14,11 @@ export const dataRouter = Router();
 dataRouter.get('/months', async (req, res) => {
   const { id: userId } = currentUser(req);
   const accountId = accountIdParam.parse(req.query.accountId) ?? null;
-  const rows = await prisma.$queryRaw<{ month: string; count: number; untagged: number }[]>`
+  const rows = await prisma.$queryRaw<{ month: string; count: number; untagged: number; incoming: number }[]>`
     SELECT to_char("txnDate", 'YYYY-MM') AS month,
            count(*)::int AS count,
-           (count(*) FILTER (WHERE "categoryId" IS NULL))::int AS untagged
+           (count(*) FILTER (WHERE "categoryId" IS NULL))::int AS untagged,
+           (count(*) FILTER (WHERE "direction" = 'CREDIT'))::int AS incoming
     FROM "Transaction"
     WHERE "userId" = ${userId}
       AND (${accountId}::text IS NULL OR "accountId" = ${accountId}::text)
@@ -30,18 +31,20 @@ const listQuery = z.object({
   month: monthParam,
   untagged: z.enum(['0', '1']).optional(),
   accountId: accountIdParam,
+  incoming: z.enum(['0', '1']).optional(),
   /** A group's id: payments tagged with the group or any of its subcategories. */
   group: z.string().min(1).max(64).optional(),
 });
 
 dataRouter.get('/transactions', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const { month, untagged, accountId, group } = listQuery.parse(req.query);
+  const { month, untagged, incoming, accountId, group } = listQuery.parse(req.query);
   const transactions = await prisma.transaction.findMany({
     where: {
       userId,
       txnDate: monthRange(month),
       ...(untagged === '1' ? { categoryId: null } : {}),
+      ...(incoming === '1' ? { direction: 'CREDIT' as const } : {}),
       ...(accountId ? { accountId } : {}),
       ...(group ? { category: { OR: [{ id: group }, { parentId: group }] } } : {}),
     },

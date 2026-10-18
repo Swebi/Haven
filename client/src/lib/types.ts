@@ -88,6 +88,7 @@ export interface MonthInfo {
   month: string;
   count: number;
   untagged: number;
+  incoming: number;
 }
 
 export interface SummaryChild {

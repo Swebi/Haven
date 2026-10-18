@@ -85,6 +85,7 @@ export function Ledger() {
     ? urlMonth
     : (monthList.find((m) => m.month === currentMonth())?.month ?? monthList[0]?.month ?? null);
   const untaggedOnly = params.get('untagged') === '1';
+  const incomingOnly = params.get('incoming') === '1';
   // ?account=<id> filters the chart, the summary and the list to one account or card.
   const accountId = params.get('account');
   const selectedAccount = accounts.data?.accounts.find((a) => a.id === accountId) ?? null;
@@ -110,6 +111,7 @@ export function Ledger() {
   );
   const paymentCount = monthRow?.count ?? 0;
   const untaggedCount = monthRow?.untagged ?? 0;
+  const incomingCount = monthRow?.incoming ?? 0;
 
   // The summary keeps its numbers while the next month loads (dimmed, then they roll to the
   // new values). The list drops its rows when the month changes, so a skeleton shows instead
@@ -128,7 +130,7 @@ export function Ledger() {
   );
   const txns = useApi<{ transactions: Transaction[] }>(
     month
-      ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}${groupQuery}`
+      ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}${incomingOnly ? '&incoming=1' : ''}${accountQuery}${groupQuery}`
       : null,
     txnVersion,
     month,
@@ -532,6 +534,24 @@ export function Ledger() {
                     )}
                     {/* Neutral at rest; sage only while the filter is on. Hidden when nothing is
                         untagged (kept while on, so the filter can always be turned off). */}
+                    {(incomingCount > 0 || incomingOnly) && (
+                      <Button
+                        variant={incomingOnly ? 'default' : 'outline'}
+                        size="xs"
+                        className="px-3"
+                        aria-pressed={incomingOnly}
+                        onClick={() => {
+                          updateParams({ incoming: incomingOnly ? null : '1' });
+                        }}
+                      >
+                        only incoming{' '}
+                        <span
+                          className={cn('tabular-nums', !incomingOnly && 'text-muted-foreground')}
+                        >
+                          ({incomingCount})
+                        </span>
+                      </Button>
+                    )}
                     {(untaggedCount > 0 || untaggedOnly) && (
                       <Button
                         variant={untaggedOnly ? 'default' : 'outline'}

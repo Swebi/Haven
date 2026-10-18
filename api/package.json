@@ -20,7 +20,8 @@
     "emails:retime": "tsx scripts/retime-emails.ts",
     "postinstall": "prisma generate",
     "dev:server": "tsx watch --include .env --env-file=.env src/server.ts",
-    "dev:worker": "tsx watch --include .env --env-file=.env src/worker.ts"
+    "dev:worker": "tsx watch --include .env --env-file=.env src/worker.ts",
+    "seed:load": "tsx --env-file=.env scripts/seed-load.ts"
   },
   "dependencies": {
     "@bull-board/api": "^9.10.4",

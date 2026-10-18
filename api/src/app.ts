@@ -8,6 +8,7 @@ import { notFound } from './lib/errors.js';
 import { requireAuth } from './middleware/auth.js';
 import { basicAuth } from './middleware/basicAuth.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { perfEnabled, perfTiming } from './middleware/perf-timing.js';
 import { aiQueue } from './queue/ai-queue.js';
 import { syncQueue } from './queue/sync-queue.js';
 import { accountsRouter } from './routes/accounts.js';
@@ -34,6 +35,8 @@ export function createApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // TEMPORARY (performance pass): timing per request, only with HAVEN_PERF=1.
+  if (perfEnabled) app.use(perfTiming);
 
   app.use('/admin/queues', basicAuth(env.BULL_BOARD_USER, env.BULL_BOARD_PASS), bullBoard());
 

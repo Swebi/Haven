@@ -9,7 +9,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { api } from '@/lib/api';
 import { KIND_LABEL, bankFor, maskLast4 } from '@/lib/banks';
 import { toRef, type Catalog, type FlatCategory } from '@/lib/categories';
-import { formatAmount, formatDay, formatVendor, plural } from '@/lib/format';
+import { formatAmount, formatDay, formatTime, formatVendor, plural } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -243,6 +243,7 @@ function SheetBody({
             </p>
             <p className="text-muted-foreground shrink-0 font-mono text-xs">
               {formatDay(t.txnDate)}
+              {formatTime(t.receivedAt, t.txnDate) && <> · {formatTime(t.receivedAt, t.txnDate)}</>}
             </p>
           </div>
           <p className="font-mono text-lg tabular-nums">

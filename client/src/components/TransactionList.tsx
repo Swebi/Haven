@@ -154,8 +154,13 @@ export function TransactionList({
                 }}
                 exit={{ opacity: 0, scale: 0.98, transition: { duration: DURATION.fast } }}
                 transition={{ layout: SPRING }}
+                onClick={(e) => {
+                  // The category cell keeps its own click and keyboard behaviour.
+                  if ((e.target as HTMLElement).closest('button, input, a, [role="combobox"]')) return;
+                  setSheet({ id: t.id, query: '' });
+                }}
                 className={cn(
-                  'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
+                  'cursor-pointer txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
                   'md:min-h-[58px] md:grid-cols-[64px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
                 )}
               >

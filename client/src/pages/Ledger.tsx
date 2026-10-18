@@ -18,6 +18,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { TransactionList } from '@/components/TransactionList';
 import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
+import { useAiTagging } from '@/hooks/useAiTagging';
 import { useApi } from '@/hooks/useApi';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useRelink } from '@/hooks/useRelink';
@@ -30,6 +31,7 @@ import { currentMonth, formatMonth, formatVendor, isMonth, plural } from '@/lib/
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { X } from 'lucide-react';
 import type {
+  AiTagStatus,
   Account,
   CategoriesResponse,
   CategoryNode,
@@ -160,10 +162,20 @@ export function Ledger() {
     [month, updateParams],
   );
 
+  // AI tags land in the background after a sync; refetch quietly once they are in.
+  const onAiFinished = useCallback(
+    (s: AiTagStatus) => {
+      if (s.state === 'completed' && s.result && s.result.tagged > 0) reloadAll();
+    },
+    [reloadAll],
+  );
+  const { watch: watchAiTagging } = useAiTagging(onAiFinished);
+
   const onSyncFinished = useCallback(
     (s: SyncStatus) => {
       if (s.state === 'completed' && s.result) {
         setOutcome({ kind: 'done', stored: s.result.stored });
+        watchAiTagging();
         setCelebrating(true);
         if (s.month && s.result.stored > 0) selectMonth(s.month);
       } else if (s.state === 'failed') {
@@ -171,7 +183,7 @@ export function Ledger() {
       }
       reloadAll();
     },
-    [reloadAll, selectMonth],
+    [reloadAll, selectMonth, watchAiTagging],
   );
   const sync = useSync(onSyncFinished);
 

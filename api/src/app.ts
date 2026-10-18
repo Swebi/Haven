@@ -8,6 +8,7 @@ import { notFound } from './lib/errors.js';
 import { requireAuth } from './middleware/auth.js';
 import { basicAuth } from './middleware/basicAuth.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { aiQueue } from './queue/ai-queue.js';
 import { syncQueue } from './queue/sync-queue.js';
 import { accountsRouter } from './routes/accounts.js';
 import { authRouter } from './routes/auth.js';
@@ -22,7 +23,7 @@ function bullBoard(): express.Router {
   const serverAdapter = new ExpressAdapter();
   serverAdapter.setBasePath('/admin/queues');
   createBullBoard({
-    queues: [new BullMQAdapter(syncQueue)],
+    queues: [new BullMQAdapter(syncQueue), new BullMQAdapter(aiQueue)],
     serverAdapter,
     options: { uiConfig: { boardTitle: 'Haven' } },
   });

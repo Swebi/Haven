@@ -21,6 +21,8 @@ enum Direction {
 enum TaggedBy {
   USER
   RULE
+  /// Guessed by the ai-tagging queue. Any user tag or vendor rule replaces it.
+  AI
 }
 
 /// Where a payment came from. Only the last 4 digits are ever known or stored.
@@ -48,12 +50,13 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
-  googleAccount  GoogleAccount?
-  transactions   Transaction[]
-  vendorRules    VendorRule[]
-  unparsedEmails UnparsedEmail[]
-  categories     Category[]
-  accounts       Account[]
+  googleAccount   GoogleAccount?
+  transactions    Transaction[]
+  vendorRules     VendorRule[]
+  unparsedEmails  UnparsedEmail[]
+  categories      Category[]
+  accounts        Account[]
+  aiVendorGuesses AiVendorGuess[]
 }
 
 /// Two levels at most: a group (parentId null) and its subcategories. userId null = system category.
@@ -73,11 +76,12 @@ model Category {
   archivedAt  DateTime?
   createdAt   DateTime          @default(now())
 
-  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  parent       Category?     @relation("CategoryTree", fields: [parentId], references: [id])
-  children     Category[]    @relation("CategoryTree")
+  user         User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Category?       @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]      @relation("CategoryTree")
   transactions Transaction[]
   vendorRules  VendorRule[]
+  aiGuesses    AiVendorGuess[]
 
   // Postgres treats NULLs as distinct, so system slugs get a partial unique index in the
   // migration: CREATE UNIQUE INDEX "Category_slug_system_key" ON "Category"("slug") WHERE "userId" IS NULL.
@@ -157,6 +161,21 @@ model Account {
 
   @@unique([userId, bank, kind, last4])
   @@index([userId])
+}
+
+/// One LLM guess per vendor, cached so a vendor is sent to the model at most once.
+/// categoryId null = the model was unsure (still cached, never re-asked).
+model AiVendorGuess {
+  userId      String
+  merchantKey String
+  categoryId  String?
+  model       String
+  createdAt   DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@id([userId, merchantKey])
 }
 
 model VendorRule {

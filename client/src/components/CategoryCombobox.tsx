@@ -185,6 +185,14 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
               auto
             </span>
           )}
+          {transaction.taggedBy === 'AI' && (
+            <span
+              className="text-muted-foreground font-mono text-[10px] tracking-wide"
+              title="guessed by ai · enter to keep"
+            >
+              ai
+            </span>
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent

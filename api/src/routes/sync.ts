@@ -5,6 +5,7 @@ import { HttpError } from '../lib/errors.js';
 import { monthParam } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
+import { aiQueue, aiTagJobId, type AiTagProgress, type AiTagResult } from '../queue/ai-queue.js';
 import {
   enqueueRelink,
   enqueueUserSync,
@@ -88,6 +89,28 @@ async function describeRelink(job: Job | undefined) {
   };
 }
 
+function toAiProgress(raw: Job['progress']): AiTagProgress | null {
+  if (typeof raw !== 'object') return null;
+  const p = raw as Partial<AiTagProgress>;
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return { total: n(p.total), processed: n(p.processed), tagged: n(p.tagged) };
+}
+
+/** ai-tagging status: real counts only, in vendors. */
+async function describeAi(job: Job | undefined) {
+  if (!job) {
+    return { state: 'idle' as const, progress: null, result: null, error: null, finishedAt: null };
+  }
+  const state = toPublicState(await job.getState());
+  return {
+    state,
+    progress: toAiProgress(job.progress),
+    result: state === 'completed' ? (job.returnvalue as AiTagResult) : null,
+    error: state === 'failed' ? job.failedReason : null,
+    finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
+  };
+}
+
 async function requireHealthyGmail(userId: string): Promise<void> {
   const account = await prisma.googleAccount.findUnique({
     where: { userId },
@@ -139,4 +162,9 @@ syncRouter.post('/relink', async (req, res) => {
 syncRouter.get('/relink/status', async (req, res) => {
   const { id } = currentUser(req);
   res.json(await describeRelink(await syncQueue.getJob(relinkJobId(id))));
+});
+
+syncRouter.get('/ai/status', async (req, res) => {
+  const { id } = currentUser(req);
+  res.json(await describeAi(await aiQueue.getJob(aiTagJobId(id))));
 });

@@ -33,6 +33,9 @@ interface Props {
   onFilterGroup: (groupId: string) => void;
 }
 
+/** Groups shown before "show more"; the rest of the list stays one click away. */
+const TOP_GROUPS = 10;
+
 const ROW = 'grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_auto] items-center gap-4';
 
 /** Bar lengths are a visual ratio only (0 to 1), so converting to Number here is fine. */
@@ -56,6 +59,8 @@ export function SummarySection({
 }: Props) {
   const reduced = useReducedMotion();
   const untagged = summary?.untagged;
+  const [showAll, setShowAll] = useState(false);
+  const hidden = Math.max(0, (summary?.spend.length ?? 0) - TOP_GROUPS);
 
   return (
     <section aria-labelledby="summary-heading" className="space-y-8">
@@ -76,13 +81,14 @@ export function SummarySection({
         >
           {/* Left column: the hero, then the heatmap. Anything added later stacks under it. */}
           <div className="flex min-w-0 flex-col gap-10">
-            <div>
+            {/* A size container: the total is sized to this column so it never spills over. */}
+            <div className="@container">
               {/* The range is in the picker right above; only the scope is added here. */}
               <p className="label-mono normal-case">
                 spent
                 {account && ` · ${bankFor(account.bank).shortName} ••${account.last4}`}
               </p>
-              <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[clamp(3rem,5.6vw,6.5rem)]">
+              <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[min(clamp(3rem,5.6vw,6.5rem),calc(100cqw/6.6))]">
                 <span className="text-currency">₹</span>
                 <AmountCountUp amount={summary.total} />
               </p>
@@ -109,7 +115,7 @@ export function SummarySection({
               ) : (
                 <>
                   <ul>
-                    {summary.spend.map((g) => (
+                    {(showAll ? summary.spend : summary.spend.slice(0, TOP_GROUPS)).map((g) => (
                       <GroupRow
                         key={g.categoryId}
                         group={g}
@@ -151,6 +157,18 @@ export function SummarySection({
                       </li>
                     )}
                   </ul>
+                  {hidden > 0 && (
+                    <button
+                      type="button"
+                      aria-expanded={showAll}
+                      onClick={() => {
+                        setShowAll((v) => !v);
+                      }}
+                      className="border-hairline hover:bg-muted focus-visible:ring-ring/50 mt-4 cursor-pointer rounded-full border px-3 py-1 font-mono text-xs outline-none focus-visible:ring-[3px]"
+                    >
+                      {showAll ? 'show less' : `show ${String(hidden)} more`}
+                    </button>
+                  )}
                 </>
               )}
             </motion.div>

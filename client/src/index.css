@@ -517,3 +517,63 @@ svg .mo-root:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* Live navbar avatar (Avatar.tsx, `live`). Every timing and magnitude comes in as a custom
+   property from the LIFE config there; these rules only shape the loops. The blobatar's own
+   idle layers are muted (--mo-amp: 0) so ours own the motion; gaze and expressions stay. */
+.blob-live {
+  position: relative;
+  display: inline-block;
+  overflow: visible;
+}
+.blob-live .mo-root,
+.blob-live .mo-root:hover {
+  --mo-amp: 0 !important;
+  transform: none !important;
+}
+.blob-live .mo-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: scale var(--dur-fast, 120ms) var(--ease-haven, ease-out);
+}
+.blob-live[data-hover] .mo-eyes {
+  scale: var(--blob-eye-widen);
+}
+.blob-layer {
+  display: block;
+  transform-origin: 50% 100%;
+}
+@keyframes blob-breathe {
+  50% {
+    transform: scale(var(--blob-breathe-scale));
+  }
+}
+@keyframes blob-float {
+  50% {
+    transform: translateY(calc(-1 * var(--blob-float-px)));
+  }
+}
+@keyframes blob-wobble {
+  0%,
+  100% {
+    transform: rotate(calc(-1 * var(--blob-wobble-deg))) skewX(calc(-1 * var(--blob-wobble-skew)));
+  }
+  50% {
+    transform: rotate(var(--blob-wobble-deg)) skewX(var(--blob-wobble-skew));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .blob-breathe {
+    animation: blob-breathe var(--blob-breathe-ms) ease-in-out infinite;
+  }
+  .blob-float {
+    animation: blob-float var(--blob-float-ms) ease-in-out infinite;
+  }
+  .blob-wobble {
+    animation: blob-wobble var(--blob-wobble-ms) ease-in-out infinite;
+    animation-delay: var(--blob-wobble-phase);
+  }
+  .blob-live[data-paused] .blob-layer {
+    animation-play-state: paused;
+  }
+}

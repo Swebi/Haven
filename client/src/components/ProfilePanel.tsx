@@ -32,6 +32,8 @@ interface Props {
   syncing: boolean;
   /** A sync just finished: the avatar is pleased for a couple of seconds. */
   celebrating: boolean;
+  /** The last sync failed: the avatar droops, then recovers. */
+  failed: boolean;
   onConnect: () => void;
   onDisconnect: () => Promise<void>;
 }
@@ -40,7 +42,14 @@ interface Props {
  * The avatar button and the profile panel it opens (popover on desktop, bottom drawer on
  * mobile). The panel owns the Gmail connection UI: status, connect, reconnect, disconnect.
  */
-export function ProfilePanel({ google, syncing, celebrating, onConnect, onDisconnect }: Props) {
+export function ProfilePanel({
+  google,
+  syncing,
+  celebrating,
+  failed,
+  onConnect,
+  onDisconnect,
+}: Props) {
   const wide = useMediaQuery('(min-width: 768px)');
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -59,9 +68,8 @@ export function ProfilePanel({ google, syncing, celebrating, onConnect, onDiscon
       <Avatar
         email={email}
         size={44}
-        animate="hover"
-        gaze
         expression={expression}
+        live={{ syncing, celebrating, failed }}
         className="size-11"
       />
       {needsReconnect && (

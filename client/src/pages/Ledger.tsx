@@ -88,6 +88,12 @@ export function Ledger() {
   // ?account=<id> filters the chart, the summary and the list to one account or card.
   const accountId = params.get('account');
   const selectedAccount = accounts.data?.accounts.find((a) => a.id === accountId) ?? null;
+  // ?group=<id> filters the list to one summary group (its own payments and its subcategories').
+  const groupId = params.get('group');
+  const groupName = groupId
+    ? categories.data?.categories.find((c) => c.id === groupId)?.name
+    : undefined;
+  const groupQuery = groupId ? `&group=${encodeURIComponent(groupId)}` : '';
   const accountQuery = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
   // The month list stays unfiltered (the picker shows every month); the header counts follow
   // the account filter so they match the list they describe.
@@ -122,7 +128,7 @@ export function Ledger() {
   );
   const txns = useApi<{ transactions: Transaction[] }>(
     month
-      ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}`
+      ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}${groupQuery}`
       : null,
     txnVersion,
     month,
@@ -317,7 +323,12 @@ export function Ledger() {
                 return x;
               })
               // With "only untagged" on, a tagged row leaves the list (it collapses out).
-              .filter((x) => !(untaggedOnly && x.categoryId !== null)),
+              .filter((x) => !(untaggedOnly && x.categoryId !== null))
+              // With a group filter on, a row moved to another group leaves the list.
+              .filter(
+                (x) =>
+                  !(groupId && x.category && (x.category.group?.id ?? x.category.id) !== groupId),
+              ),
           }
         : d,
     );
@@ -452,6 +463,15 @@ export function Ledger() {
               onRetry={() => {
                 setMetaVersion((v) => v + 1);
               }}
+              activeGroupId={groupId}
+              onFilterGroup={(id) => {
+                updateParams({ group: groupId === id ? null : id });
+                if (groupId !== id) {
+                  document
+                    .getElementById('transactions')
+                    ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+                }
+              }}
               onShowUntagged={() => {
                 updateParams({ untagged: '1' });
                 document
@@ -489,7 +509,23 @@ export function Ledger() {
                         </Button>
                       </span>
                     )}
-                    {monthRow && (
+                    {groupId && (
+                      <span className="border-hairline inline-flex h-6 items-center gap-1.5 rounded-full border pr-0.5 pl-2.5 font-mono text-[11px]">
+                        <span className="max-w-40 truncate">{groupName ?? 'group'}</span>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-5"
+                          aria-label="show all categories"
+                          onClick={() => {
+                            updateParams({ group: null });
+                          }}
+                        >
+                          <X strokeWidth={1.5} />
+                        </Button>
+                      </span>
+                    )}
+                    {monthRow && !groupId && (
                       <span className="label-mono whitespace-nowrap tabular-nums">
                         {plural(paymentCount, 'payment')}
                       </span>
@@ -556,6 +592,22 @@ export function Ledger() {
                             size="sm"
                             onClick={() => {
                               updateParams({ untagged: null });
+                            }}
+                          >
+                            show all payments
+                          </Button>
+                        </>
+                      ) : groupId ? (
+                        <>
+                          <p className="type-subheading text-3xl">
+                            nothing in {groupName ?? 'that group'} for{' '}
+                            {formatMonth(month).toLowerCase()}.
+                          </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              updateParams({ group: null });
                             }}
                           >
                             show all payments

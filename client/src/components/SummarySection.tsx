@@ -26,6 +26,10 @@ interface Props {
   onRetry: () => void;
   /** The Untagged row: turn on "only untagged" and go to the transactions. */
   onShowUntagged: () => void;
+  /** The group the transactions are filtered to, or null. */
+  activeGroupId: string | null;
+  /** A group's title: filter the transactions to it (again to clear) and go to them. */
+  onFilterGroup: (groupId: string) => void;
 }
 
 const ROW = 'grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_auto] items-center gap-4';
@@ -45,6 +49,8 @@ export function SummarySection({
   error,
   onRetry,
   onShowUntagged,
+  activeGroupId,
+  onFilterGroup,
 }: Props) {
   const [movementOpen, setMovementOpen] = useState(false);
   const reduced = useReducedMotion();
@@ -127,6 +133,8 @@ export function SummarySection({
                         key={g.categoryId}
                         group={g}
                         largest={summary.spend[0]?.total ?? '0'}
+                        active={activeGroupId === g.categoryId}
+                        onFilter={onFilterGroup}
                       />
                     ))}
                     {untagged && untagged.count > 0 && (
@@ -179,6 +187,8 @@ export function SummarySection({
                               key={g.categoryId}
                               group={g}
                               largest={summary.movement[0]?.total ?? '0'}
+                              active={activeGroupId === g.categoryId}
+                              onFilter={onFilterGroup}
                               muted
                             />
                           ))}
@@ -233,14 +243,21 @@ function Amount({ value }: { value: string }) {
   return <span className="text-right font-mono text-xs tabular-nums">{formatAmount(value)}</span>;
 }
 
-/** One group: icon, name, bar, amount. Click to see the subcategories. */
+/**
+ * One group: icon, name, bar, amount. The title filters the transactions to the group; the rest
+ * of the row (bar and amount) opens the subcategories.
+ */
 function GroupRow({
   group,
   largest,
+  active,
+  onFilter,
   muted = false,
 }: {
   group: SummaryGroup;
   largest: string;
+  active: boolean;
+  onFilter: (groupId: string) => void;
   muted?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -249,32 +266,38 @@ function GroupRow({
 
   return (
     <li className="border-hairline border-b last:border-b-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => {
-          setOpen((o) => !o);
-        }}
-        className={cn(
-          ROW,
-          'focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px]',
-        )}
-      >
-        <span className="flex min-w-0 items-center gap-2 text-sm">
+      <div className={cn(ROW, 'py-2.5')}>
+        <button
+          type="button"
+          aria-pressed={active}
+          aria-label={`${active ? 'show all payments' : 'show only'} ${group.name}`}
+          onClick={() => {
+            onFilter(group.categoryId);
+          }}
+          className={cn(
+            'focus-visible:ring-ring/50 group flex min-w-0 items-center gap-2 rounded-sm text-left text-sm outline-none focus-visible:ring-[3px]',
+            active && 'text-brand',
+          )}
+        >
           <CategoryIcon icon={group.icon} size={18} />
-          <span className="truncate">{group.name}</span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              'text-muted-foreground size-3 shrink-0 transition-transform duration-200',
-              open && 'rotate-180',
-            )}
-          />
-        </span>
-        <Bar ratio={share(group.total, largest)} tone={tone} />
-        <Amount value={group.total} />
-      </button>
+          <span className="truncate decoration-1 underline-offset-4 group-hover:underline">
+            {group.name}
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`${group.name} subcategories`}
+          onClick={() => {
+            setOpen((o) => !o);
+          }}
+          className="focus-visible:ring-ring/50 col-span-2 grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-sm py-1 text-left outline-none focus-visible:ring-[3px]"
+        >
+          <Bar ratio={share(group.total, largest)} tone={tone} />
+          <Amount value={group.total} />
+        </button>
+      </div>
       <AnimatePresence initial={false}>
         {open && (
           <motion.ul

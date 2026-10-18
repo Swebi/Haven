@@ -30,17 +30,20 @@ const listQuery = z.object({
   month: monthParam,
   untagged: z.enum(['0', '1']).optional(),
   accountId: accountIdParam,
+  /** A group's id: payments tagged with the group or any of its subcategories. */
+  group: z.string().min(1).max(64).optional(),
 });
 
 dataRouter.get('/transactions', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const { month, untagged, accountId } = listQuery.parse(req.query);
+  const { month, untagged, accountId, group } = listQuery.parse(req.query);
   const transactions = await prisma.transaction.findMany({
     where: {
       userId,
       txnDate: monthRange(month),
       ...(untagged === '1' ? { categoryId: null } : {}),
       ...(accountId ? { accountId } : {}),
+      ...(group ? { category: { OR: [{ id: group }, { parentId: group }] } } : {}),
     },
     include: transactionInclude,
     orderBy: [{ txnDate: 'desc' }, { receivedAt: 'desc' }, { id: 'asc' }],

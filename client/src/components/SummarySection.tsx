@@ -246,37 +246,44 @@ function GroupRow({
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const tone = muted ? 'muted' : 'ink';
+  // Payments tagged at group level are already in the group's total and bar: no sub-row repeats
+  // the group's own name. A group with only those has nothing to expand.
+  const children = group.children.filter((c) => c.categoryId !== group.categoryId);
+  const expandable = children.length > 0;
 
   return (
     <li className="border-hairline border-b last:border-b-0">
       <button
         type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
+        disabled={!expandable}
+        aria-expanded={expandable ? open : undefined}
+        aria-controls={expandable ? panelId : undefined}
         onClick={() => {
           setOpen((o) => !o);
         }}
         className={cn(
           ROW,
-          'focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px]',
+          'focus-visible:ring-ring/50 w-full rounded-sm py-2.5 text-left outline-none focus-visible:ring-[3px] disabled:cursor-default',
         )}
       >
         <span className="flex min-w-0 items-center gap-2 text-sm">
           <CategoryIcon icon={group.icon} size={18} />
           <span className="truncate">{group.name}</span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              'text-muted-foreground size-3 shrink-0 transition-transform duration-200',
-              open && 'rotate-180',
-            )}
-          />
+          {expandable && (
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                'text-muted-foreground size-3 shrink-0 transition-transform duration-200',
+                open && 'rotate-180',
+              )}
+            />
+          )}
         </span>
         <Bar ratio={share(group.total, largest)} tone={tone} />
         <Amount value={group.total} />
       </button>
       <AnimatePresence initial={false}>
-        {open && (
+        {open && expandable && (
           <motion.ul
             id={panelId}
             initial={{ height: 0, opacity: 0 }}
@@ -285,7 +292,7 @@ function GroupRow({
             transition={{ height: SPRING, opacity: { duration: DURATION.base, ease: EASE_OUT } }}
             className="overflow-hidden pb-2"
           >
-            {group.children.map((c) => (
+            {children.map((c) => (
               <li key={c.categoryId} className={cn(ROW, 'py-1')}>
                 <span className="text-muted-foreground flex min-w-0 items-center gap-2 pl-6 font-mono text-xs">
                   <CategoryIcon icon={c.icon} size={14} />

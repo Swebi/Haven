@@ -2,12 +2,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { maskLast4 } from '@/lib/banks';
 import { forDirection, type Catalog } from '@/lib/categories';
-import { formatAmount, formatDay, formatVendor } from '@/lib/format';
+import { formatAmount, formatDay, formatTime, formatVendor } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import { suggestCategory } from '@/lib/suggest';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { CategoryCombobox } from './CategoryCombobox';
+import { TagSource } from './TagSource';
 import type { NewCategoryInput } from './CreateCategoryForm';
 
 // The full picker is only fetched when someone opens it, so the ledger loads without it.
@@ -69,7 +70,7 @@ export function TransactionList({
   return (
     <div className={cn('transition-opacity', dimmed && 'opacity-60')}>
       <div
-        className="label-mono border-hairline hidden grid-cols-[5rem_minmax(0,1fr)_8rem_minmax(0,17rem)] gap-4 border-b py-2 md:grid"
+        className="label-mono border-hairline hidden gap-x-6 grid-cols-[96px_minmax(0,1.4fr)_120px_minmax(0,1fr)] border-b py-2 md:grid"
         aria-hidden="true"
       >
         <span>date</span>
@@ -98,8 +99,8 @@ export function TransactionList({
                 exit={{ opacity: 0, scale: 0.98, transition: { duration: DURATION.fast } }}
                 transition={{ layout: SPRING }}
                 className={cn(
-                  'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b py-3',
-                  'md:grid-cols-[5rem_minmax(0,1fr)_8rem_minmax(0,17rem)] md:py-1.5',
+                  'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
+                  'md:min-h-[72px] md:py-3 md:grid-cols-[96px_minmax(0,1.4fr)_120px_minmax(0,1fr)] md:py-1.5',
                 )}
               >
                 {washIds.has(t.id) && (
@@ -107,6 +108,9 @@ export function TransactionList({
                 )}
                 <span className="text-muted-foreground order-3 font-mono text-xs tabular-nums md:order-none">
                   {formatDay(t.txnDate)}
+                  {formatTime(t.receivedAt) && (
+                    <span className="hidden text-[11px] md:block">{formatTime(t.receivedAt)}</span>
+                  )}
                 </span>
                 <span className="order-1 min-w-0 md:order-none">
                   <span className="block truncate text-sm" title={formatVendor(t.merchant)}>
@@ -131,7 +135,7 @@ export function TransactionList({
                   {t.direction === 'CREDIT' ? '+' : ''}
                   {formatAmount(t.amount)}
                 </span>
-                <span className="order-4 -mr-2.5 min-w-0 justify-self-end md:order-none md:mr-0 md:justify-self-stretch">
+                <span className="order-4 -mr-2.5 flex min-w-0 items-center justify-between gap-2 justify-self-end md:order-none md:mr-0 md:justify-self-stretch">
                   <CategoryCombobox
                     ref={(el) => {
                       if (el) cells.current.set(t.id, el);
@@ -158,6 +162,7 @@ export function TransactionList({
                       focusRow(index + dir);
                     }}
                   />
+                  <TagSource taggedBy={t.taggedBy} />
                 </span>
               </motion.li>
             );

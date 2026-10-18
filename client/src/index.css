@@ -289,6 +289,14 @@ svg .mo-root:hover {
 .txn-row:focus-within::after {
   transform: scaleY(1);
 }
+/* Tag source glyph (TagSource.tsx): muted at rest, full ink on row hover or focus. */
+.tag-source {
+  transition: color var(--dur-base) var(--ease-haven);
+}
+.txn-row:hover .tag-source,
+.txn-row:focus-within .tag-source {
+  color: var(--foreground);
+}
 /* ---- Account strips (AccountStrip.tsx): the same warm wash on hover, on a pseudo-element. */
 .strip-wash {
   isolation: isolate;

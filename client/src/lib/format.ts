@@ -47,6 +47,20 @@ export function formatDay(date: string): string {
   });
 }
 
+const TIME = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+  timeZone: 'Asia/Kolkata',
+});
+
+/** "7:15 pm" in India time (no per-user timezone yet), lowercase like every other label. */
+export function formatTime(timestamp: string | null | undefined): string | null {
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? null : TIME.format(date).toLowerCase();
+}
+
 /** Haven's calendar: the alerts are Indian, so "this month" is the month in India. */
 const TIME_ZONE = 'Asia/Kolkata';
 

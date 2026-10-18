@@ -213,7 +213,7 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
                 <CategoryIcon icon={current.icon} size={15} />
                 <span className="min-w-0 truncate font-mono text-xs">{current.name}</span>
                 {current.group && (
-                  <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-[11px] lg:inline">
+                  <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-[11px] md:inline">
                     {current.group.name}
                   </span>
                 )}
@@ -232,22 +232,6 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
               </motion.span>
             )}
           </AnimatePresence>
-          {transaction.taggedBy === 'RULE' && (
-            <span
-              className="text-muted-foreground font-mono text-[10px] tracking-wide"
-              title="tagged automatically from an earlier choice for this vendor"
-            >
-              auto
-            </span>
-          )}
-          {transaction.taggedBy === 'AI' && (
-            <span
-              className="text-muted-foreground font-mono text-[10px] tracking-wide"
-              title="guessed by ai · enter to keep"
-            >
-              ai
-            </span>
-          )}
         </button>
       </PopoverTrigger>
       <PopoverContent

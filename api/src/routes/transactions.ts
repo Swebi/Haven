@@ -56,8 +56,6 @@ interface Bucket {
   total: Prisma.Decimal;
 }
 
-const GROUP_ITSELF = '(group itself)';
-
 dataRouter.get('/summary', async (req, res) => {
   const { id: userId } = currentUser(req);
   const { month, accountId } = z
@@ -121,7 +119,7 @@ dataRouter.get('/summary', async (req, res) => {
     g.total = g.total.plus(amount);
     g.children.push({
       categoryId: cat.id,
-      name: cat.parent ? cat.name : GROUP_ITSELF,
+      name: cat.name,
       icon: cat.icon,
       total: amount,
     });

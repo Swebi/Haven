@@ -92,7 +92,7 @@ export interface MonthInfo {
 
 export interface SummaryChild {
   categoryId: string;
-  /** "(group itself)" for payments tagged at group level. */
+  /** The category's own name; for payments tagged at group level, that is the group's name. */
   name: string;
   icon: string;
   total: string;

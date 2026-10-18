@@ -11,8 +11,21 @@ import { TRANSACTION_ROW_COLUMNS } from './transaction-list.js';
 export interface TagResult {
   transaction: WireTransaction;
   updatedOthers: number;
-  /** The vendor's other payments that took the category (taggedBy RULE). */
-  updatedIds: string[];
+  /**
+   * The vendor's other payments that took the category (now taggedBy RULE), with what the
+   * client needs to update its figures without refetching: amount, direction, day, account and
+   * the category each had before.
+   */
+  others: RetaggedRow[];
+}
+
+export interface RetaggedRow {
+  id: string;
+  amount: string;
+  direction: Direction;
+  txnDate: string;
+  accountId: string | null;
+  previousCategoryId: string | null;
 }
 
 export interface TagInput {
@@ -82,7 +95,7 @@ export async function tagTransaction(
   if (note !== undefined) set.push(Prisma.sql`note = ${note}`);
   const wire = serializeTransactionRow(target);
   if (note !== undefined) wire.note = note;
-  let updatedIds: string[] = [];
+  let others: RetaggedRow[] = [];
 
   if (input.categoryId === null) {
     set.push(Prisma.sql`"categoryId" = NULL, "taggedBy" = NULL`);
@@ -105,7 +118,7 @@ export async function tagTransaction(
     set.push(Prisma.sql`"categoryId" = ${categoryId}, "taggedBy" = 'USER'`);
     // @updatedAt is client-side in Prisma (UTC); the column has no time zone.
     const now = new Date().toISOString();
-    const rows = await prisma.$queryRaw<{ id: string }[]>`
+    others = await prisma.$queryRaw<RetaggedRow[]>`
       WITH rule AS (
         INSERT INTO "VendorRule" ("userId", "merchantKey", "categoryId", "updatedAt")
         VALUES (${userId}, ${target.merchantKey}, ${categoryId}, ${now}::timestamp)
@@ -116,16 +129,22 @@ export async function tagTransaction(
         UPDATE "Transaction" SET ${Prisma.join(set)}
         WHERE id = ${target.id} AND "userId" = ${userId}
       )
-      UPDATE "Transaction" SET "categoryId" = ${categoryId}, "taggedBy" = 'RULE'
-      WHERE ${applyToVendor}
-        AND "userId" = ${userId}
-        AND "merchantKey" = ${target.merchantKey}
-        AND id <> ${target.id}
-        -- A DEBIT-only category never lands on this vendor's incoming payments, and vice versa.
-        AND (${directions}::text = 'BOTH' OR direction::text = ${directions}::text)
-        AND ("taggedBy" IS NULL OR "taggedBy" <> 'USER')
-      RETURNING id`;
-    updatedIds = rows.map((r) => r.id);
+      UPDATE "Transaction" t SET "categoryId" = ${categoryId}, "taggedBy" = 'RULE'
+      FROM (
+        SELECT id, "categoryId" AS previous
+        FROM "Transaction"
+        WHERE ${applyToVendor}
+          AND "userId" = ${userId}
+          AND "merchantKey" = ${target.merchantKey}
+          AND id <> ${target.id}
+          -- A DEBIT-only category never lands on this vendor's incoming payments, and vice versa.
+          AND (${directions}::text = 'BOTH' OR direction::text = ${directions}::text)
+          AND ("taggedBy" IS NULL OR "taggedBy" <> 'USER')
+      ) o
+      WHERE t.id = o.id
+      RETURNING t.id, t.amount::text AS amount, t.direction::text AS direction,
+                to_char(t."txnDate", 'YYYY-MM-DD') AS "txnDate", t."accountId",
+                o.previous AS "previousCategoryId"`;
     wire.categoryId = categoryId;
     wire.category = {
       id: categoryId,
@@ -137,7 +156,7 @@ export async function tagTransaction(
           : null,
     };
     wire.taggedBy = 'USER';
-    return { transaction: wire, updatedOthers: updatedIds.length, updatedIds };
+    return { transaction: wire, updatedOthers: others.length, others };
   }
 
   if (set.length > 0) {
@@ -145,5 +164,5 @@ export async function tagTransaction(
       UPDATE "Transaction" SET ${Prisma.join(set)}
       WHERE id = ${target.id} AND "userId" = ${userId}`;
   }
-  return { transaction: wire, updatedOthers: 0, updatedIds };
+  return { transaction: wire, updatedOthers: 0, others };
 }

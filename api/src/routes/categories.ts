@@ -4,18 +4,9 @@ import { slugify } from '../data/categories.js';
 import { HttpError, notFound } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
-import { categoryNode, categoryTreeFor } from '../services/ledger.js';
+import { categoryNode } from '../services/ledger.js';
 
 export const categoriesRouter = Router();
-
-const listQuery = z.object({ direction: z.enum(['DEBIT', 'CREDIT']).optional() });
-
-/** The tree: system categories plus this user's own, with how often each is used. */
-categoriesRouter.get('/', async (req, res) => {
-  const { id: userId } = currentUser(req);
-  const { direction } = listQuery.parse(req.query);
-  res.json(await categoryTreeFor(userId, direction));
-});
 
 const nameField = z
   .string()

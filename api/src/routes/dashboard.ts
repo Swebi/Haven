@@ -19,13 +19,15 @@ import { aiStatusFor, syncStatusFor } from './sync.js';
 
 export const dashboardRouter = Router();
 
-const PARTS = ['core', 'range', 'list'] as const;
-type Part = (typeof PARTS)[number];
+const CORE = ['months', 'google', 'categories', 'accounts', 'sync', 'ai'] as const;
+type CorePart = (typeof CORE)[number];
+const GROUPS: Record<string, readonly string[]> = { core: CORE, range: ['range'], list: ['list'] };
+const NAMES = new Set<string>([...CORE, 'range', 'list']);
 
 const query = z.object({
   /**
-   * Which groups to compute, comma separated (default: all three).
-   * - core: months, Gmail status, categories, accounts, sync and ai-tagging job state.
+   * Which parts to compute, comma separated (default: everything).
+   * - core (or any of its members): months, google, categories, accounts, sync, ai.
    * - range: overview, summary, heatmap days and header counts for the range and account.
    * - list: the first page of transactions (the same as GET /transactions without a cursor).
    */
@@ -33,14 +35,16 @@ const query = z.object({
     .string()
     .optional()
     .transform((v, ctx) => {
-      const list = (v ?? PARTS.join(',')).split(',').filter(Boolean);
-      for (const p of list) {
-        if (!(PARTS as readonly string[]).includes(p)) {
+      const out = new Set<string>();
+      for (const p of (v ?? 'core,range,list').split(',').filter(Boolean)) {
+        const members = GROUPS[p] ?? (NAMES.has(p) ? [p] : null);
+        if (!members) {
           ctx.addIssue({ code: 'custom', message: `Unknown part "${p}".` });
           return z.NEVER;
         }
+        for (const m of members) out.add(m);
       }
-      return new Set(list as Part[]);
+      return out;
     }),
   accountId: accountIdParam,
   day: dayParam.optional(),
@@ -69,7 +73,8 @@ dashboardRouter.get('/', async (req, res) => {
   const today = todayIst();
   const hasRange = req.query.from !== undefined || req.query.to !== undefined;
 
-  const months = q.parts.has('core') || !hasRange ? monthsFor(userId, null) : null;
+  const want = (p: CorePart) => q.parts.has(p);
+  const months = want('months') || !hasRange ? monthsFor(userId, null) : null;
   const range = hasRange
     ? rangeQuery.parse(req.query)
     : defaultRange(
@@ -79,7 +84,6 @@ dashboardRouter.get('/', async (req, res) => {
   const { from, to } = range;
   const day = q.day ?? null;
 
-  const core = q.parts.has('core');
   const ranged = q.parts.has('range');
   const list = q.parts.has('list');
   const dates = listDates(from, to, day);
@@ -98,12 +102,12 @@ dashboardRouter.get('/', async (req, res) => {
     counts,
     transactions,
   ] = await Promise.all([
-    core ? months : undefined,
-    core ? googleStatusFor(userId) : undefined,
-    core ? categoryTreeFor(userId) : undefined,
-    core ? accountsFor(userId) : undefined,
-    core ? syncStatusFor(userId) : undefined,
-    core ? aiStatusFor(userId) : undefined,
+    want('months') ? months : undefined,
+    want('google') ? googleStatusFor(userId) : undefined,
+    want('categories') ? categoryTreeFor(userId) : undefined,
+    want('accounts') ? accountsFor(userId) : undefined,
+    want('sync') ? syncStatusFor(userId) : undefined,
+    want('ai') ? aiStatusFor(userId) : undefined,
     ranged
       ? overviewFor(userId, (isMonthRange(range, today) ? from : to).slice(0, 7), accountId)
       : undefined,
@@ -130,7 +134,12 @@ dashboardRouter.get('/', async (req, res) => {
 
   res.json({
     range: { from, to },
-    ...(core ? { months: monthsData, google, categories, accounts, sync, ai } : {}),
+    ...(want('months') ? { months: monthsData } : {}),
+    ...(want('google') ? { google } : {}),
+    ...(want('categories') ? { categories } : {}),
+    ...(want('accounts') ? { accounts } : {}),
+    ...(want('sync') ? { sync } : {}),
+    ...(want('ai') ? { ai } : {}),
     ...(ranged ? { overview, summary, days, counts } : {}),
     ...(list ? { transactions } : {}),
   });

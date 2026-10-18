@@ -18,7 +18,7 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 /** The one way the client talks to the API. Cookies carry the session. */
 export async function api<T>(
   path: string,
-  options: { method?: Method; body?: unknown } = {},
+  options: { method?: Method; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   let res: Response;
   try {
@@ -27,8 +27,11 @@ export async function api<T>(
       credentials: 'same-origin',
       headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
     });
-  } catch {
+  } catch (err) {
+    // A request the caller cancelled is not a network problem.
+    if (options.signal?.aborted) throw err;
     throw new ApiError(
       0,
       'network',
@@ -39,6 +42,7 @@ export async function api<T>(
   if (res.status === 204) return undefined as T;
 
   const data: unknown = await res.json().catch(() => null);
+  if (options.signal?.aborted) throw new DOMException('The request was cancelled.', 'AbortError');
   if (!res.ok) {
     const err = (data as ErrorBody | null)?.error;
     throw new ApiError(

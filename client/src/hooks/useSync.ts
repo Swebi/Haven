@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { poll } from '@/lib/poll';
 import type { SyncStatus } from '@/lib/types';
 
 const POLL_MS = 2000;
 const isRunning = (s: SyncStatus | null) => s?.state === 'waiting' || s?.state === 'active';
 
 /**
- * Sync job state for the current user. Polls /sync/status every 2s while a job is
- * waiting or running, and calls onFinish once when a job it watched completes or fails.
+ * Sync job state for the current user. `initial` is the job state the page loaded with (from
+ * the dashboard), so a job that was already running (or one started by the OAuth redirect) is
+ * picked up without a request of its own. Polls /sync/status every 2s only while a job is
+ * waiting or running (paused while the tab is hidden), and calls onFinish once when a job it
+ * watched completes or fails.
  */
-export function useSync(onFinish: (status: SyncStatus) => void) {
+export function useSync(onFinish: (status: SyncStatus) => void, initial: SyncStatus | null) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [watching, setWatching] = useState(false);
+  const [seenInitial, setSeenInitial] = useState(false);
   const onFinishRef = useRef(onFinish);
 
   useEffect(() => {
@@ -19,32 +24,22 @@ export function useSync(onFinish: (status: SyncStatus) => void) {
   }, [onFinish]);
 
   // Pick up a job that was already running when the page loaded (or after an OAuth redirect).
-  useEffect(() => {
-    let cancelled = false;
-    api<SyncStatus>('/sync/status').then(
-      (s) => {
-        if (cancelled) return;
-        setStatus(s);
-        if (isRunning(s)) setWatching(true);
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  if (!seenInitial && initial) {
+    setSeenInitial(true);
+    if (status === null) setStatus(initial);
+    if (isRunning(initial)) setWatching(true);
+  }
 
   useEffect(() => {
     if (!watching) return;
-    let timer: ReturnType<typeof setTimeout>;
     let cancelled = false;
-    const poll = () => {
+    const stop = poll((next) => {
       api<SyncStatus>('/sync/status').then(
         (s) => {
           if (cancelled) return;
           setStatus(s);
           if (isRunning(s)) {
-            timer = setTimeout(poll, POLL_MS);
+            next();
           } else {
             setWatching(false);
             onFinishRef.current(s);
@@ -52,14 +47,13 @@ export function useSync(onFinish: (status: SyncStatus) => void) {
         },
         () => {
           // Network blip: keep polling.
-          if (!cancelled) timer = setTimeout(poll, POLL_MS);
+          if (!cancelled) next();
         },
       );
-    };
-    timer = setTimeout(poll, POLL_MS);
+    }, POLL_MS);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      stop();
     };
   }, [watching]);
 

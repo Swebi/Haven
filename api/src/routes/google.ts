@@ -8,7 +8,6 @@ import { signOAuthState, verifyOAuthState } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
 import { enqueueUserSync } from '../queue/sync-queue.js';
-import { googleStatusFor } from '../services/ledger.js';
 
 function backToClient(result: 'connected' | 'denied' | 'error', reason?: string): string {
   const url = new URL(env.CLIENT_URL);
@@ -92,11 +91,6 @@ export const googleRouter = Router();
 googleRouter.get('/connect', (req, res) => {
   const { id } = currentUser(req);
   res.json({ url: consentUrl(signOAuthState(id)) });
-});
-
-googleRouter.get('/status', async (req, res) => {
-  const { id } = currentUser(req);
-  res.json(await googleStatusFor(id));
 });
 
 googleRouter.delete('/', async (req, res) => {

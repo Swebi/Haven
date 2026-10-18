@@ -4,15 +4,8 @@ import { notFound } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeAccount } from '../lib/serialize.js';
 import { currentUser } from '../middleware/auth.js';
-import { accountsFor } from '../services/ledger.js';
 
 export const accountsRouter = Router();
-
-/** Every account and card of this user (last 4 only), with how often and when it was used. */
-accountsRouter.get('/', async (req, res) => {
-  const { id: userId } = currentUser(req);
-  res.json(await accountsFor(userId));
-});
 
 const nicknameBody = z.object({
   nickname: z

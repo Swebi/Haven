@@ -129,6 +129,27 @@ export function defaultRange(today: string, monthsWithData: string[]): DayRange 
 }
 
 /**
+ * The range the URL names on its own: valid `?from=&to=` (`to` clamped to today) or a legacy
+ * `?month=YYYY-MM`. Null when the page falls back to the default, which needs the months.
+ */
+export function explicitRange(
+  params: URLSearchParams,
+  today: string,
+): { range: DayRange; fromLegacyMonth: boolean } | null {
+  const from = params.get('from');
+  const to = params.get('to');
+  if (from !== null || to !== null) {
+    if (!isDay(from) || !isDay(to) || from > to || from > today) return null;
+    return { range: { from, to: to > today ? today : to }, fromLegacyMonth: false };
+  }
+  const month = params.get('month');
+  if (month !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && `${month}-01` <= today) {
+    return { range: monthRange(month, today), fromLegacyMonth: true };
+  }
+  return null;
+}
+
+/**
  * `?from=&to=` -> the range. Invalid or reversed params, or a start after today, fall back to
  * the default; `to` is clamped to today. A legacy `?month=YYYY-MM` maps to that month.
  */
@@ -137,17 +158,10 @@ export function resolveRange(
   today: string,
   fallback: DayRange,
 ): { range: DayRange; fromLegacyMonth: boolean } {
-  const from = params.get('from');
-  const to = params.get('to');
-  if (from !== null || to !== null) {
-    if (!isDay(from) || !isDay(to) || from > to || from > today) {
-      return { range: fallback, fromLegacyMonth: false };
-    }
-    return { range: { from, to: to > today ? today : to }, fromLegacyMonth: false };
-  }
-  const month = params.get('month');
-  if (month !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && `${month}-01` <= today) {
-    return { range: monthRange(month, today), fromLegacyMonth: true };
-  }
-  return { range: fallback, fromLegacyMonth: false };
+  return explicitRange(params, today) ?? { range: fallback, fromLegacyMonth: false };
+}
+
+/** The overview's month for a range: its month when it is exactly one, else the month it ends in. */
+export function overviewMonthFor(range: DayRange, today: string): string {
+  return isMonthRange(range, today) ? range.from.slice(0, 7) : range.to.slice(0, 7);
 }

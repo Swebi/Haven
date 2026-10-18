@@ -17,7 +17,6 @@ import { authRouter } from './routes/auth.js';
 import { categoriesRouter } from './routes/categories.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { googleCallbackRouter, googleRouter } from './routes/google.js';
-import { overviewRouter } from './routes/overview.js';
 import { statsRouter } from './routes/stats.js';
 import { syncRouter } from './routes/sync.js';
 import { dataRouter } from './routes/transactions.js';
@@ -63,7 +62,6 @@ export function createApp(): express.Express {
   api.use('/stats', statsRouter);
   api.use('/categories', categoriesRouter);
   api.use('/dashboard', dashboardRouter);
-  api.use('/overview', overviewRouter);
   api.use('/accounts', accountsRouter);
   api.use(dataRouter);
   api.use(() => {

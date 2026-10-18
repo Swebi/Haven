@@ -22,40 +22,44 @@ import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
 import { useAiTagging } from '@/hooks/useAiTagging';
 import { useApi } from '@/hooks/useApi';
-import { usePagedApi } from '@/hooks/usePagedApi';
+import { useCore, useLedgerView } from '@/hooks/useLedger';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSync } from '@/hooks/useSync';
+import { useTagging } from '@/hooks/useTagging';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { accountLabel, maskLast4 } from '@/lib/banks';
 import { buildCatalog } from '@/lib/categories';
+import {
+  prefetch,
+  refresh,
+  reloadAll as storeReloadAll,
+  retry,
+  whenIdle,
+  type View,
+} from '@/lib/ledgerStore';
 import { cn } from '@/lib/utils';
 import { formatDayShort, inRange, isDay, todayIst, type DayRange } from '@/lib/day';
-import { formatVendor, plural } from '@/lib/format';
-import { defaultRange, isMonthRange, monthRange, rangePhrase, resolveRange } from '@/lib/range';
+import { plural } from '@/lib/format';
+import {
+  defaultRange,
+  explicitRange,
+  isMonthRange,
+  monthRange,
+  overviewMonthFor,
+  rangePhrase,
+  resolveRange,
+} from '@/lib/range';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { X } from 'lucide-react';
 import type {
   AiTagStatus,
-  Account,
-  CategoriesResponse,
   CategoryNode,
   CategoryRef,
-  Counts,
-  DaysResponse,
   GoogleStatus,
-  MonthsResponse,
-  Overview,
   QuipStats,
-  Summary,
   SyncStatus,
   Transaction,
 } from '@/lib/types';
-
-/** One page of GET /transactions. */
-function readTransactionsPage(body: unknown) {
-  const page = body as { transactions: Transaction[]; nextCursor: string | null };
-  return { items: page.transactions, nextCursor: page.nextCursor };
-}
 
 const GOOGLE_REDIRECT_MESSAGES: Record<string, string> = {
   denied: 'Gmail was not connected because access was declined on the Google screen.',
@@ -69,9 +73,6 @@ const GOOGLE_REDIRECT_MESSAGES: Record<string, string> = {
 
 export function Ledger() {
   const [params, setParams] = useSearchParams();
-  // metaVersion reloads everything derived from transactions; txnVersion reloads the list itself.
-  const [metaVersion, setMetaVersion] = useState(0);
-  const [txnVersion, setTxnVersion] = useState(0);
   // How the last sync ended. The sync stage shows it, then closes itself.
   const [outcome, setOutcome] = useState<SyncOutcome | null>(null);
   const [wash, setWash] = useState<{ ids: ReadonlySet<string>; n: number }>({
@@ -81,10 +82,10 @@ export function Ledger() {
   const [celebrating, setCelebrating] = useState(false);
   const reduced = useReducedMotion();
 
-  const months = useApi<MonthsResponse>('/months', metaVersion);
-  const google = useApi<GoogleStatus>('/google/status', metaVersion);
-  const categories = useApi<CategoriesResponse>('/categories', metaVersion);
-  const accounts = useApi<{ accounts: Account[] }>('/accounts', metaVersion);
+  // Months, Gmail, categories, accounts and the job states: one cached `core`, filled by the
+  // same dashboard request as the figures (lib/ledgerStore.ts).
+  const core = useCore();
+  const { months, google, categories, accounts } = core;
   const catalog = useMemo(
     () => buildCatalog(categories.data?.categories ?? [], categories.data?.recent ?? []),
     [categories.data],
@@ -102,24 +103,27 @@ export function Ledger() {
     today,
     monthList.map((m) => m.month),
   );
+  const explicit = explicitRange(params, today);
   const { range, fromLegacyMonth } = resolveRange(params, today, fallback);
-  const rangeQuery = `from=${range.from}&to=${range.to}`;
+  // The default depends on which months have payments, so until they are in, the request asks
+  // the API for its default instead (the same rule) and the page shows its skeleton.
+  const ready = months.data !== null;
+  const viewRange = explicit || ready ? range : null;
   // ?day=YYYY-MM-DD (a heatmap click) narrows the transactions, and their counts, to one day
   // of the range. It never touches the hero or the category rows. A day outside the range is
   // ignored (and dropped when the range changes).
   const dayParam = params.get('day');
-  const day = isDay(dayParam) && inRange(dayParam, range) ? dayParam : null;
-  const dayQuery = day ? `&day=${day}` : '';
+  const day = isDay(dayParam) && (viewRange === null || inRange(dayParam, range)) ? dayParam : null;
   const phrase = rangePhrase(range, today, firstDate);
   // What the transactions show: the day when one is picked, else the range.
   const listPhrase = day ? rangePhrase({ from: day, to: day }, today, firstDate) : phrase;
-  // The default depends on which months have payments, so nothing loads before they do.
-  const ready = months.data !== null;
+  // The list crossfades when the range or the day changes (not for filters or the sort).
+  const listKey = `from=${range.from}&to=${range.to}${day ? `&day=${day}` : ''}`;
   // The overview keeps its six-month window. Its month (the chart highlight and the stat row)
   // follows the range: the range's month when it is exactly one calendar month, else the month
   // the range ends in. Clicking a month's bars selects that whole month as the range.
   const rangeMonth = isMonthRange(range, today) ? range.from.slice(0, 7) : null;
-  const overviewMonth = rangeMonth ?? range.to.slice(0, 7);
+  const overviewMonth = overviewMonthFor(range, today);
   const untaggedOnly = params.get('untagged') === '1';
   const incomingOnly = params.get('incoming') === '1';
   // ?account=<id> filters the chart, the summary and the list to one account or card.
@@ -130,60 +134,72 @@ export function Ledger() {
   const groupName = groupId
     ? categories.data?.categories.find((c) => c.id === groupId)?.name
     : undefined;
-  const groupQuery = groupId ? `&group=${encodeURIComponent(groupId)}` : '';
-  const accountQuery = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
-  // The header counts ("N payments", "only untagged (N)", "only incoming (N)") all come from
-  // this one /counts answer: every payment in the range (or the picked day; debits and credits,
-  // MOVEMENT included) in the current account scope, and the untagged and incoming parts of it.
-  // One universe, so they can never disagree with each other or with the unfiltered list.
-  const counts = useApi<Counts>(
-    ready ? `/counts?${rangeQuery}${dayQuery}${accountQuery}` : null,
-    metaVersion,
+  // The list is sorted by the API, 50 rows a page as it scrolls. A new sort keeps the rows
+  // dimmed until the first page of the new order arrives.
+  const [sort, setSort] = useState<Sort | null>(null);
+  const view: View = useMemo(
+    () => ({
+      range: viewRange,
+      overviewMonth: viewRange ? overviewMonth : null,
+      accountId,
+      day,
+      untagged: untaggedOnly,
+      incoming: incomingOnly,
+      group: groupId,
+      sort,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- viewRange is compared by value
+    [
+      viewRange?.from,
+      viewRange?.to,
+      overviewMonth,
+      accountId,
+      day,
+      untaggedOnly,
+      incomingOnly,
+      groupId,
+      sort,
+    ],
   );
+  // The summary keeps its numbers while the next range loads (dimmed, then they roll to the new
+  // values); the heatmap and the header counts start empty for a new range (a same-size
+  // skeleton); the list drops its rows for a new range or day. The overview keeps its data.
+  // The header counts ("N payments", "only untagged (N)", "only incoming (N)") all come from one
+  // answer: every payment in the range (or the picked day; debits and credits, MOVEMENT
+  // included) in the current account scope, and the untagged and incoming parts of it.
+  const ledger = useLedgerView(view);
+  const { summary, overview, days, counts } = ledger;
+  const txns = ledger.transactions;
   const paymentCount = counts.data?.count ?? 0;
   const untaggedCount = counts.data?.untagged ?? 0;
   const incomingCount = counts.data?.incoming ?? 0;
+  const latestView = useRef(view);
+  useEffect(() => {
+    latestView.current = view;
+  }, [view]);
 
-  // The summary keeps its numbers while the next range loads (dimmed, then they roll to the
-  // new values). The list drops its rows when the range changes, so a skeleton shows instead
-  // of another range's payments.
-  const summary = useApi<Summary>(
-    ready ? `/summary?${rangeQuery}${accountQuery}` : null,
-    metaVersion,
-    'summary',
-  );
-  // The overview refetches silently (after every tag and every sync): it keeps its data, so
-  // nothing blanks, and the chart only changes when the numbers do.
-  const overview = useApi<Overview>(
-    `/overview?month=${overviewMonth}${accountQuery}`,
-    metaVersion,
-    'overview',
-  );
-  // The heatmap drops its cells when the range changes (a same-size skeleton shows), and
-  // refetches silently after tags and syncs.
-  const days = useApi<DaysResponse>(
-    ready ? `/days?${rangeQuery}${accountQuery}` : null,
-    metaVersion,
-    `days?${rangeQuery}${accountQuery}`,
-  );
-  const listKey = `${rangeQuery}${dayQuery}`;
-  // The list loads 50 rows at a time as it scrolls (usePagedApi), sorted by the API. A new
-  // sort keeps the rows dimmed until the first page of the new order arrives.
-  const [sort, setSort] = useState<Sort | null>(null);
-  const sortQuery = sort ? `&sort=${sort.key}&dir=${sort.dir}` : '';
-  const txns = usePagedApi<Transaction>(
-    ready
-      ? `/transactions?${rangeQuery}${dayQuery}${untaggedOnly ? '&untagged=1' : ''}${incomingOnly ? '&incoming=1' : ''}${accountQuery}${groupQuery}${sortQuery}`
-      : null,
-    txnVersion,
-    listKey,
-    readTransactionsPage,
-  );
+  // Warm the months the month picker steps to next, once the page is idle.
+  const settledKey =
+    ready && ledger.keys && !summary.loading && !txns.loading ? ledger.keys.list : null;
+  useEffect(() => {
+    if (settledKey === null) return;
+    const older = monthList.find((m) => m.month < overviewMonth);
+    const newer = monthList
+      .filter((m) => (rangeMonth === null ? m.month >= overviewMonth : m.month > overviewMonth))
+      .at(-1);
+    const targets = [older, newer].flatMap((m) => (m ? [m.month] : []));
+    return whenIdle(() => {
+      for (const m of targets) {
+        const r = monthRange(m, today);
+        prefetch({ ...view, range: r, overviewMonth: overviewMonthFor(r, today), day: null });
+      }
+    });
+  }, [settledKey, monthList, overviewMonth, rangeMonth, today, view]);
 
+  const currentKeys = ledger.keys ? Object.values(ledger.keys).join('\n') : '';
   const reloadAll = useCallback(() => {
-    setMetaVersion((v) => v + 1);
-    setTxnVersion((v) => v + 1);
-  }, []);
+    storeReloadAll(currentKeys ? currentKeys.split('\n') : []);
+  }, [currentKeys]);
 
   /** Filters replace the history entry; a new range pushes one so back/forward step through. */
   const updateParams = useCallback(
@@ -231,7 +247,7 @@ export function Ledger() {
     },
     [reloadAll],
   );
-  const { watch: watchAiTagging } = useAiTagging(onAiFinished);
+  const { watch: watchAiTagging } = useAiTagging(onAiFinished, core.ai.data);
 
   const onSyncFinished = useCallback(
     (s: SyncStatus) => {
@@ -247,7 +263,7 @@ export function Ledger() {
     },
     [reloadAll, selectRange, watchAiTagging],
   );
-  const sync = useSync(onSyncFinished);
+  const sync = useSync(onSyncFinished, core.sync.data);
 
   const busy = sync.running;
 
@@ -311,7 +327,7 @@ export function Ledger() {
     try {
       await api('/google', { method: 'DELETE' });
       toast('Gmail disconnected', { description: 'imported payments are kept.' });
-      setMetaVersion((v) => v + 1);
+      refresh(latestView.current, ['google'], false);
     } catch (err) {
       toast.error('Gmail is still connected', { description: errorMessage(err) });
     }
@@ -319,14 +335,16 @@ export function Ledger() {
 
   async function renameAccount(id: string, nickname: string | null) {
     await api(`/accounts/${id}`, { method: 'PATCH', body: { nickname } });
-    setMetaVersion((v) => v + 1);
+    refresh(latestView.current, ['accounts'], false);
   }
 
   function startSync(target: string | null) {
     setOutcome(null);
     sync.start(target).catch((err: unknown) => {
       toast.error('sync did not start', { description: errorMessage(err) });
-      if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
+      if (err instanceof ApiError && err.code === 'needs_reconnect') {
+        refresh(latestView.current, ['google'], false);
+      }
     });
   }
 
@@ -335,80 +353,21 @@ export function Ledger() {
       method: 'POST',
       body: input,
     });
-    setMetaVersion((v) => v + 1);
+    refresh(latestView.current, ['categories'], false);
     return category;
   }
+
+  const tagging = useTagging(catalog, latestView);
 
   function tag(
     t: Transaction,
     category: CategoryRef | null,
     options: { note?: string | null; applyToVendor?: boolean } = {},
   ) {
-    const applyToVendor = options.applyToVendor ?? true;
-    const noteChange = options.note === undefined ? {} : { note: options.note };
-    // Optimistic: mirror the server rule locally so the keyboard flow never waits.
-    const changed = new Set<string>();
-    const rulesApply = (x: Transaction) =>
-      category !== null &&
-      applyToVendor &&
-      x.id !== t.id &&
-      x.merchantKey === t.merchantKey &&
-      x.taggedBy !== 'USER';
-    for (const x of txns.items ?? []) {
-      if (x.id === t.id || rulesApply(x)) changed.add(x.id);
-    }
+    // Optimistic: the rows, the summary, the header counts and the overview change at once (the
+    // wash and the tweens play now); the API answer then settles the vendor's other payments.
+    const changed = tagging.tag(t, category, options, txns.items ?? []);
     setWash((w) => ({ ids: changed, n: w.n + 1 }));
-    txns.setItems((items) =>
-      items
-        ? items
-            .map((x) => {
-              if (x.id === t.id) {
-                return {
-                  ...x,
-                  ...noteChange,
-                  category,
-                  categoryId: category?.id ?? null,
-                  taggedBy: category ? ('USER' as const) : null,
-                };
-              }
-              if (rulesApply(x)) {
-                return {
-                  ...x,
-                  category,
-                  categoryId: category?.id ?? null,
-                  taggedBy: 'RULE' as const,
-                };
-              }
-              return x;
-            })
-            // With "only untagged" on, a tagged row leaves the list (it collapses out).
-            .filter((x) => !(untaggedOnly && x.categoryId !== null))
-            // With a group filter on, a row moved to another group leaves the list.
-            .filter(
-              (x) =>
-                !(groupId && x.category && (x.category.group?.id ?? x.category.id) !== groupId),
-            )
-        : items,
-    );
-    api<{ updatedOthers: number }>(`/transactions/${t.id}`, {
-      method: 'PATCH',
-      body: { categoryId: category?.id ?? null, applyToVendor, ...noteChange },
-    }).then(
-      ({ updatedOthers }) => {
-        toast(
-          category
-            ? `tagged ${formatVendor(t.merchant)} as ${category.name}${updatedOthers > 0 ? `, and ${plural(updatedOthers, 'other payment')}` : ''}`
-            : `cleared the category for ${formatVendor(t.merchant)}`,
-        );
-        setMetaVersion((v) => v + 1);
-      },
-      (err: unknown) => {
-        toast.error(`${formatVendor(t.merchant)} was not tagged`, {
-          description: errorMessage(err),
-        });
-        setTxnVersion((v) => v + 1);
-      },
-    );
   }
 
   const connected = google.data?.connected === true && google.data.status === 'ACTIVE';
@@ -487,7 +446,7 @@ export function Ledger() {
               overview={overview.data}
               error={overview.error}
               onRetry={() => {
-                setMetaVersion((v) => v + 1);
+                if (ledger.keys) retry([ledger.keys.overview]);
               }}
               onSelect={(m) => {
                 selectRange(monthRange(m, today));
@@ -497,7 +456,7 @@ export function Ledger() {
                 <InlineError
                   message={`your accounts did not load: ${accounts.error}`}
                   onRetry={() => {
-                    setMetaVersion((v) => v + 1);
+                    retry(['accounts']);
                   }}
                 />
               ) : (
@@ -549,7 +508,7 @@ export function Ledger() {
               loading={summary.loading}
               error={summary.error}
               onRetry={() => {
-                setMetaVersion((v) => v + 1);
+                if (ledger.keys) retry([ledger.keys.summary]);
               }}
               activeGroupId={groupId}
               onFilterGroup={(id) => {
@@ -697,7 +656,7 @@ export function Ledger() {
                     <InlineError
                       message={`payments ${listPhrase} did not load: ${txns.error}`}
                       onRetry={() => {
-                        setTxnVersion((v) => v + 1);
+                        if (ledger.keys) retry([ledger.keys.list]);
                       }}
                     />
                   ) : !txns.items ? (

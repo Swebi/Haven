@@ -124,11 +124,16 @@ export interface SpentDay {
   spent: Prisma.Decimal;
   /** Any payment that day (either direction) without a category. */
   hasUntagged: boolean;
+  /**
+   * Every payment that day: both directions, MOVEMENT included, the same set as the
+   * transactions header's "N payments", so the days add up to it.
+   */
+  count: number;
 }
 
 /**
- * "Spent" per IST day of the range, for the heatmap. Sparse: only days with a counted payment
- * come back; the client fills the rest with zero.
+ * "Spent" and the payment count per IST day of the range, for the heatmap. Sparse: only days
+ * with a payment come back; the client fills the rest with zero.
  */
 export async function spentByDay(
   userId: string,
@@ -137,19 +142,37 @@ export async function spentByDay(
   accountId: string | null = null,
 ): Promise<SpentDay[]> {
   const { gte, lt } = dayRange(from, to);
-  const rows = await prisma.$queryRaw<{ date: string; spent: string; has_untagged: boolean }[]>`
-    WITH ${flowsCte(userId, toDateOnly(gte), toDateOnly(lt), accountId)}
-    SELECT to_char("txnDate", 'YYYY-MM-DD') AS date,
-           COALESCE(sum(amount) FILTER (WHERE direction = 'DEBIT'), 0)::text AS spent,
-           bool_or("categoryId" IS NULL) AS has_untagged
-    FROM flows
-    GROUP BY "txnDate"
-    ORDER BY "txnDate"`;
-  return rows.map((r) => ({
-    date: r.date,
-    spent: new Prisma.Decimal(r.spent),
-    hasUntagged: r.has_untagged,
-  }));
+  const [start, end] = [toDateOnly(gte), toDateOnly(lt)];
+  const [spent, counts] = await Promise.all([
+    prisma.$queryRaw<{ date: string; spent: string; has_untagged: boolean }[]>`
+      WITH ${flowsCte(userId, start, end, accountId)}
+      SELECT to_char("txnDate", 'YYYY-MM-DD') AS date,
+             COALESCE(sum(amount) FILTER (WHERE direction = 'DEBIT'), 0)::text AS spent,
+             bool_or("categoryId" IS NULL) AS has_untagged
+      FROM flows
+      GROUP BY "txnDate"`,
+    prisma.$queryRaw<{ date: string; count: number }[]>`
+      SELECT to_char("txnDate", 'YYYY-MM-DD') AS date, count(*)::int AS count
+      FROM "Transaction"
+      WHERE "userId" = ${userId}
+        AND "txnDate" >= ${start}::date
+        AND "txnDate" < ${end}::date
+        AND (${accountId}::text IS NULL OR "accountId" = ${accountId}::text)
+      GROUP BY "txnDate"`,
+  ]);
+  const byDate = new Map(spent.map((r) => [r.date, r]));
+  // Every day with a payment has a count; a day of only MOVEMENT has no "spent" row.
+  return counts
+    .map((c) => {
+      const s = byDate.get(c.date);
+      return {
+        date: c.date,
+        spent: new Prisma.Decimal(s?.spent ?? 0),
+        hasUntagged: s?.has_untagged ?? false,
+        count: c.count,
+      };
+    })
+    .sort((x, y) => x.date.localeCompare(y.date));
 }
 
 /** One month's cash flow (zero-filled). */

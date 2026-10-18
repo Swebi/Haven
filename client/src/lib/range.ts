@@ -86,6 +86,11 @@ export function monthRange(month: string, today: string): DayRange {
   return { from, to: end > today ? today : end };
 }
 
+/** Exactly one calendar month (this month counts up to today). */
+export function isMonthRange(r: DayRange, today: string): boolean {
+  return r.from.endsWith('-01') && sameRange(r, monthRange(r.from.slice(0, 7), today));
+}
+
 function isAllTime(r: DayRange, today: string, firstDate: string | null): boolean {
   // Exactly the "all time" preset, so the label and the highlighted preset agree.
   return firstDate !== null && r.from === firstDate && r.to === today;
@@ -97,7 +102,7 @@ function isAllTime(r: DayRange, today: string, firstDate: string | null): boolea
  */
 export function rangeLabel(r: DayRange, today: string, firstDate: string | null): string {
   if (isAllTime(r, today, firstDate)) return 'all time';
-  if (r.from.endsWith('-01') && sameRange(r, monthRange(r.from.slice(0, 7), today))) {
+  if (isMonthRange(r, today)) {
     return `${monthAbbr(r.from)} ${r.from.slice(0, 4)}`;
   }
   if (r.from === r.to) return formatDayShort(r.from, today);

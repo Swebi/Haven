@@ -2,12 +2,13 @@ import { motion } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { addDays, formatDayLong, formatDayShort, inRange, type DayRange } from '@/lib/day';
-import { formatRupeesShort } from '@/lib/format';
-import { fillDays, layout, type HeatDay, type HeatLayout } from '@/lib/heatmap';
+import { formatRupeesShort, plural } from '@/lib/format';
+import { fillDays, layout, type HeatDay, type HeatLayout, type HeatMetric } from '@/lib/heatmap';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import type { DaysResponse } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { SelectionRing } from './SelectionRing';
+import { Button } from './ui/button';
 import { Skeleton } from './Skeleton';
 
 interface Props {
@@ -25,29 +26,57 @@ const WEEKDAYS = ['m', 't', 'w', 't', 'f', 's', 's'];
 /** The weeks layout labels every other row, like GitHub. */
 const WEEK_ROW_LABELS = ['m', '', 'w', '', 'f', '', ''];
 
+/** One cell size for every range and both layouts, so switching ranges never resizes them. */
+const CELL = 'size-[26px]';
+const RADIUS = 'rounded-[5px]';
+/** The selection stroke's rx: the cell radius plus the 2px it sits outside, minus half a pixel. */
+const RING_RADIUS = '6.5';
+const METRIC_KEY = 'haven-heatmap-metric';
+
+function readMetric(): HeatMetric {
+  try {
+    return localStorage.getItem(METRIC_KEY) === 'payments' ? 'payments' : 'spent';
+  } catch {
+    return 'spent';
+  }
+}
+
 /** Focus sits 3px out, clear of the selection stroke 1-2px out. */
 const CELL_FOCUS =
   'outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-3 focus-visible:outline-ring';
 
-function tooltipText(day: HeatDay): string {
-  return `${formatDayShort(day.date)} · ${day.spent === null ? 'no payments' : formatRupeesShort(day.spent)}`;
+function figure(day: HeatDay, metric: HeatMetric): string {
+  if (day.count === 0) return 'no payments';
+  return metric === 'payments' ? plural(day.count, 'payment') : formatRupeesShort(day.spent ?? '0');
 }
 
-function ariaLabel(day: HeatDay): string {
-  const amount = day.spent === null ? 'no payments' : formatRupeesShort(day.spent);
-  return `${formatDayLong(day.date)}, ${amount}${day.hasUntagged ? ', some untagged' : ''}`;
+function tooltipText(day: HeatDay, metric: HeatMetric): string {
+  return `${formatDayShort(day.date)} · ${figure(day, metric)}`;
+}
+
+function ariaLabel(day: HeatDay, metric: HeatMetric): string {
+  return `${formatDayLong(day.date)}, ${figure(day, metric)}${day.hasUntagged ? ', some untagged' : ''}`;
 }
 
 /**
- * Spent per day for the selected range, under the spent hero. No numbers on the front: the
- * amount lives in the hover and focus tooltip. Levels are quantiles of the range's non-zero
- * days (lib/heatmap.ts), so the days always add up to the hero above and one huge purchase
- * never flattens the rest.
+ * Spent (or payments) per day for the selected range, under the spent hero. No numbers on the
+ * front: the figure lives in the hover and focus tooltip. Levels are quantiles of the range's
+ * non-zero days (lib/heatmap.ts), so one huge purchase never flattens the rest. In "spent" the
+ * days add up to the hero above; in "payments" to the transactions header's "N payments".
  */
 export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
   const reduced = useReducedMotion();
+  const [metric, setMetricState] = useState<HeatMetric>(readMetric);
+  function setMetric(next: HeatMetric) {
+    setMetricState(next);
+    try {
+      localStorage.setItem(METRIC_KEY, next);
+    } catch {
+      // A per-viewer convenience: without storage the choice lasts until reload.
+    }
+  }
   const ready = data !== null && data.from === range.from && data.to === range.to;
-  const days = fillDays(range, ready ? data.days : []);
+  const days = fillDays(range, ready ? data.days : [], metric);
   const grid = layout(days);
 
   // Cells fade in once, on the first load. Later ranges and refetches appear at once.
@@ -104,19 +133,20 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
     buttons.current.get(next)?.focus();
   }
 
-  const cell = (day: HeatDay | null, index: number, small: boolean) => {
-    if (day === null) return <span key={`pad-${String(index)}`} aria-hidden="true" />;
-    const radius = small ? 'rounded-[3px]' : 'rounded-md';
+  const cell = (day: HeatDay | null, index: number) => {
+    if (day === null) {
+      return <span key={`pad-${String(index)}`} aria-hidden="true" className={CELL} />;
+    }
     if (!ready) {
       return (
-        <span key={day.date} className="relative aspect-square">
-          <Skeleton className={cn('absolute inset-0', radius)} index={index % 7} />
+        <span key={day.date} className={cn('relative', CELL)}>
+          <Skeleton className={cn('absolute inset-0', RADIUS)} index={index % 7} />
         </span>
       );
     }
     const selected = day.date === selectedDay;
     return (
-      <span key={day.date} className="relative aspect-square">
+      <span key={day.date} className={cn('relative', CELL)}>
         <motion.button
           ref={(el) => {
             if (el) buttons.current.set(day.date, el);
@@ -126,7 +156,7 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
           data-day={day.date}
           tabIndex={day.date === tabDay ? 0 : -1}
           aria-pressed={selected}
-          aria-label={ariaLabel(day)}
+          aria-label={ariaLabel(day, metric)}
           onClick={() => {
             onSelectDay(day.date);
           }}
@@ -145,7 +175,7 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
           }}
           className={cn(
             'absolute inset-0 cursor-pointer transition-opacity duration-120 hover:opacity-80',
-            radius,
+            RADIUS,
             CELL_FOCUS,
             day.level === 0 && 'border-hairline border',
           )}
@@ -172,15 +202,36 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
         {/* Selection: a sage stroke drawn just outside the cell (the account selection's
             animation), so it reads on the darkest sage too. */}
         <span className="pointer-events-none absolute -inset-[2px]">
-          <SelectionRing show={selected} radius={small ? '4.5' : '7.5'} />
+          <SelectionRing show={selected} radius={RING_RADIUS} />
         </span>
       </span>
     );
   };
 
   return (
-    <div ref={frame} className="relative">
-      <div role="group" aria-label="spending per day" aria-busy={!ready} onKeyDown={onKeyDown}>
+    <div ref={frame} className="relative space-y-3">
+      <div className="flex" role="group" aria-label="heatmap shows">
+        {(['spent', 'payments'] as const).map((m) => (
+          <Button
+            key={m}
+            variant={metric === m ? 'default' : 'ghost'}
+            size="xs"
+            className={cn('px-2.5', metric !== m && 'text-muted-foreground')}
+            aria-pressed={metric === m}
+            onClick={() => {
+              setMetric(m);
+            }}
+          >
+            {m}
+          </Button>
+        ))}
+      </div>
+      <div
+        role="group"
+        aria-label={metric === 'spent' ? 'spending per day' : 'payments per day'}
+        aria-busy={!ready}
+        onKeyDown={onKeyDown}
+      >
         {grid.kind === 'month' ? (
           <MonthGrid grid={grid} cell={cell} />
         ) : (
@@ -193,19 +244,19 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
           className="bg-popover text-popover-foreground border-hairline pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border px-2 py-1 font-mono text-[11px] whitespace-nowrap tabular-nums"
           style={{ left: tip.x, top: tip.y - 6 }}
         >
-          {tooltipText(tip.day)}
+          {tooltipText(tip.day, metric)}
         </div>
       )}
     </div>
   );
 }
 
-type CellRenderer = (day: HeatDay | null, index: number, small: boolean) => React.ReactNode;
+type CellRenderer = (day: HeatDay | null, index: number) => React.ReactNode;
 
-/** Up to 62 days: Monday-first weeks as rows, square cells filling the column. */
+/** Up to 62 days: Monday-first weeks as rows. */
 function MonthGrid({ grid, cell }: { grid: HeatLayout; cell: CellRenderer }) {
   return (
-    <div className="grid grid-cols-[1.75rem_repeat(7,minmax(0,1fr))] gap-1">
+    <div className="grid w-max grid-cols-[1.75rem_repeat(7,26px)] gap-1">
       <span aria-hidden="true" />
       {WEEKDAYS.map((d, i) => (
         <span
@@ -224,7 +275,7 @@ function MonthGrid({ grid, cell }: { grid: HeatLayout; cell: CellRenderer }) {
         >
           {grid.labels[row]}
         </span>,
-        ...week.map((day, col) => cell(day, row * 7 + col, false)),
+        ...week.map((day, col) => cell(day, row * 7 + col)),
       ])}
     </div>
   );
@@ -250,11 +301,10 @@ function WeeksGrid({
   return (
     <div ref={scroller} className="overflow-x-auto pt-1 pb-2">
       <div
-        className="grid w-max gap-[3px]"
+        className="grid w-max gap-1"
         style={{
-          gridTemplateColumns: `1rem repeat(${String(grid.lines.length)}, minmax(11px, 22px))`,
-          gridTemplateRows: 'auto repeat(7, auto)',
-          minWidth: '100%',
+          gridTemplateColumns: `1rem repeat(${String(grid.lines.length)}, 26px)`,
+          gridTemplateRows: 'auto repeat(7, 26px)',
         }}
       >
         <span aria-hidden="true" className="bg-background sticky left-0" />
@@ -285,7 +335,7 @@ function WeeksGrid({
               className="grid"
               style={{ gridColumn: col + 2, gridRow: row + 2 }}
             >
-              {cell(day, col * 7 + row, true)}
+              {cell(day, col * 7 + row)}
             </span>
           )),
         )}

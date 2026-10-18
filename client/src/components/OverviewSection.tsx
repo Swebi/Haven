@@ -10,7 +10,7 @@ import { InlineError } from './SummarySection';
 const OverviewChart = lazy(() => import('./OverviewChart'));
 
 interface Props {
-  /** The overview's own month (chart highlight and stat row). It is not the summary's range. */
+  /** The range's month (chart highlight and stat row); see Ledger. */
   month: string;
   overview: Overview | null;
   error: string | null;
@@ -24,9 +24,9 @@ const isZero = (amount: string) => /^-?0+(\.0+)?$/.test(amount);
 
 /**
  * 01 overview: six months of in and out bars, and under them the stat row with the selected
- * month's in, out and net. The month is the overview's own (click a month's bars); it is not
- * bound to the summary's range. "out" comes from the API's one cash-flow function, the same
- * definition as the summary's "spent".
+ * month's in, out and net. The month follows the range; clicking a month's bars selects that
+ * month as the range. "out" comes from the API's one cash-flow function, the same definition as
+ * the summary's "spent".
  */
 export function OverviewSection({ month, overview, error, onRetry, onSelect, children }: Props) {
   const window = overview?.window ?? null;
@@ -63,7 +63,7 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
             ) : (
               <figure
                 className="flex min-h-72 flex-1 flex-col"
-                aria-label="money in and out per month for the last 6 months"
+                aria-label="money in and out per month for the last 6 months. use the month picker in the summary section to change the month."
               >
                 <div className="relative min-h-72 flex-1" aria-hidden="true">
                   <div className="absolute inset-0">

@@ -7,12 +7,17 @@ import type { SpendDay } from './types';
 /** Up to this many days the heatmap is a month-style grid; longer ranges use weeks as columns. */
 export const MONTH_GRID_MAX_DAYS = 62;
 
+/** What the cells measure: "spent" (the hero's definition) or the number of payments. */
+export type HeatMetric = 'spent' | 'payments';
+
 export interface HeatDay {
   date: string;
   /** "Spent" for the day (the summary's definition), or null when the day had no payment. */
   spent: string | null;
+  /** Every payment that day (0 for none). */
+  count: number;
   hasUntagged: boolean;
-  /** 0 (nothing spent) to 4. */
+  /** 0 (nothing spent, or no payments) to 4, for the chosen metric. */
   level: 0 | 1 | 2 | 3 | 4;
 }
 
@@ -41,10 +46,11 @@ function levelsFor(values: number[]): (v: number) => HeatDay['level'] {
   };
 }
 
-/** Every day of the range, oldest first, with empty days filled in. */
-export function fillDays(range: DayRange, days: SpendDay[]): HeatDay[] {
+/** Every day of the range, oldest first, with empty days filled in, levelled on `metric`. */
+export function fillDays(range: DayRange, days: SpendDay[], metric: HeatMetric): HeatDay[] {
   const byDate = new Map(days.map((d) => [d.date, d]));
-  const level = levelsFor(days.map((d) => value(d.spent)));
+  const measure = (d: SpendDay) => (metric === 'spent' ? value(d.spent) : d.count);
+  const level = levelsFor(days.map(measure));
   const count = daysBetween(range.from, range.to) + 1;
   return Array.from({ length: count }, (_, i) => {
     const date = addDays(range.from, i);
@@ -52,8 +58,9 @@ export function fillDays(range: DayRange, days: SpendDay[]): HeatDay[] {
     return {
       date,
       spent: d?.spent ?? null,
+      count: d?.count ?? 0,
       hasUntagged: d?.hasUntagged ?? false,
-      level: d ? level(value(d.spent)) : 0,
+      level: d ? level(measure(d)) : 0,
     };
   });
 }

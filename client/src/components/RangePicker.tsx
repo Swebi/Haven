@@ -7,7 +7,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { fromLocalDate, toLocalDate, type DayRange } from '@/lib/day';
-import { presets, rangeLabel, sameRange } from '@/lib/range';
+import { isMonthRange, presets, rangeLabel, sameRange } from '@/lib/range';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -40,6 +40,8 @@ export function RangePicker({ value, today, firstDate, onChange }: Props) {
 
   const list = presets(today, firstDate);
   const label = rangeLabel(value, today, firstDate);
+  // A whole month is already named by the month picker beside it: show only the icon then.
+  const iconOnly = isMonthRange(value, today);
   const complete = draft?.from && draft.to ? { from: draft.from, to: draft.to } : null;
   const draftRange = complete
     ? { from: fromLocalDate(complete.from), to: fromLocalDate(complete.to) }
@@ -72,12 +74,12 @@ export function RangePicker({ value, today, firstDate, onChange }: Props) {
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          size="xs"
-          className="px-3 tabular-nums"
-          aria-label={`date range: ${label}. change the range`}
+          size={iconOnly ? 'icon-sm' : 'sm'}
+          className={cn('tabular-nums', !iconOnly && 'px-3')}
+          aria-label={`date range: ${label}. choose a custom range`}
         >
           <CalendarDays className="text-muted-foreground" />
-          {label}
+          {!iconOnly && label}
         </Button>
       </PopoverTrigger>
       <PopoverContent

@@ -6,6 +6,7 @@ import { AccountsBlock } from '@/components/AccountsBlock';
 import { BankMark } from '@/components/BankMark';
 import { Wordmark } from '@/components/Wordmark';
 import { Dot } from '@/components/Dot';
+import { MonthPicker } from '@/components/MonthPicker';
 import { OverviewSection } from '@/components/OverviewSection';
 import { RangePicker } from '@/components/RangePicker';
 import { SpendHeatmap } from '@/components/SpendHeatmap';
@@ -28,8 +29,8 @@ import { accountLabel, maskLast4 } from '@/lib/banks';
 import { buildCatalog } from '@/lib/categories';
 import { cn } from '@/lib/utils';
 import { formatDayShort, inRange, isDay, todayIst, type DayRange } from '@/lib/day';
-import { currentMonth, formatVendor, plural } from '@/lib/format';
-import { defaultRange, monthRange, rangePhrase, resolveRange } from '@/lib/range';
+import { formatVendor, plural } from '@/lib/format';
+import { defaultRange, isMonthRange, monthRange, rangePhrase, resolveRange } from '@/lib/range';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { X } from 'lucide-react';
 import type {
@@ -107,9 +108,11 @@ export function Ledger() {
   const listPhrase = day ? rangePhrase({ from: day, to: day }, today, firstDate) : phrase;
   // The default depends on which months have payments, so nothing loads before they do.
   const ready = months.data !== null;
-  // The overview keeps its own six-month window and its own month (the chart's highlight and
-  // the stat row). It is not bound to the range.
-  const [overviewMonth, setOverviewMonth] = useState(currentMonth);
+  // The overview keeps its six-month window. Its month (the chart highlight and the stat row)
+  // follows the range: the range's month when it is exactly one calendar month, else the month
+  // the range ends in. Clicking a month's bars selects that whole month as the range.
+  const rangeMonth = isMonthRange(range, today) ? range.from.slice(0, 7) : null;
+  const overviewMonth = rangeMonth ?? range.to.slice(0, 7);
   const untaggedOnly = params.get('untagged') === '1';
   const incomingOnly = params.get('incoming') === '1';
   // ?account=<id> filters the chart, the summary and the list to one account or card.
@@ -476,7 +479,9 @@ export function Ledger() {
               onRetry={() => {
                 setMetaVersion((v) => v + 1);
               }}
-              onSelect={setOverviewMonth}
+              onSelect={(m) => {
+                selectRange(monthRange(m, today));
+              }}
             >
               {accounts.error ? (
                 <InlineError
@@ -502,12 +507,22 @@ export function Ledger() {
               phrase={phrase}
               summary={summary.data}
               aside={
-                <RangePicker
-                  value={range}
-                  today={today}
-                  firstDate={firstDate}
-                  onChange={selectRange}
-                />
+                <div className="flex items-center gap-2">
+                  <MonthPicker
+                    months={monthList}
+                    value={rangeMonth}
+                    anchor={overviewMonth}
+                    onChange={(m) => {
+                      selectRange(monthRange(m, today));
+                    }}
+                  />
+                  <RangePicker
+                    value={range}
+                    today={today}
+                    firstDate={firstDate}
+                    onChange={selectRange}
+                  />
+                </div>
               }
               heatmap={
                 <SpendHeatmap

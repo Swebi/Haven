@@ -127,6 +127,8 @@ export interface SpendDay {
   /** Same definition as the summary's "spent". */
   spent: string;
   hasUntagged: boolean;
+  /** Every payment that day (the transactions header's "N payments" set). */
+  count: number;
 }
 
 export interface DaysResponse {

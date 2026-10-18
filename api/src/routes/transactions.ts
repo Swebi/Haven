@@ -93,7 +93,7 @@ dataRouter.get('/counts', async (req, res) => {
   res.json({ count, untagged, incoming });
 });
 
-/** The heatmap: "spent" per IST day of the range (sparse; the client fills empty days). */
+/** The heatmap: "spent" and payments per IST day of the range (sparse; the client fills empty days). */
 dataRouter.get('/days', async (req, res) => {
   const { id: userId } = currentUser(req);
   const { from, to } = rangeQuery.parse(req.query);
@@ -106,6 +106,7 @@ dataRouter.get('/days', async (req, res) => {
       date: d.date,
       spent: moneyToString(d.spent),
       hasUntagged: d.hasUntagged,
+      count: d.count,
     })),
   });
 });

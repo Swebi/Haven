@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { categorizer } from '../src/categorizer/index.js';
 import { parseMoney } from '../src/lib/money.js';
+import { gmailForUser, gmailReceivedAt } from '../src/lib/gmail-time.js';
 import { prisma } from '../src/lib/prisma.js';
 import { parseText, redactSensitive } from '../src/parsers/index.js';
 import { accountKey, resolveAccounts } from '../src/services/accounts.js';
@@ -16,6 +17,8 @@ async function main(): Promise<void> {
   let imported = 0;
   let duplicates = 0;
   let stillUnparsed = 0;
+  // The stored row has no arrival time, so ask Gmail for it (no body is read). One client per user.
+  const gmails = new Map<string, Awaited<ReturnType<typeof gmailForUser>>>();
 
   for (const row of rows) {
     const match = parseText(row.bodyText);
@@ -24,6 +27,10 @@ async function main(): Promise<void> {
       continue;
     }
     const txn = match.transaction;
+    if (!gmails.has(row.userId)) gmails.set(row.userId, await gmailForUser(row.userId));
+    const gmail = gmails.get(row.userId);
+    // Without Gmail the time is unknown; seenAt then falls on another day and the UI hides it.
+    const receivedAt = (gmail && (await gmailReceivedAt(gmail, row.gmailMessageId))) ?? row.seenAt;
     const rule = (await categorizer.categorize(row.userId, [txn], prisma)).get(txn.merchantKey);
     const category = rule
       ? await prisma.category.findUnique({ where: { id: rule }, select: { directions: true } })
@@ -50,7 +57,7 @@ async function main(): Promise<void> {
           merchant: txn.merchant,
           merchantKey: txn.merchantKey,
           txnDate: new Date(`${txn.txnDate}T00:00:00Z`),
-          receivedAt: row.seenAt,
+          receivedAt,
           categoryId,
           taggedBy: categoryId ? 'RULE' : null,
         },

@@ -100,7 +100,7 @@ export function TransactionList({
                 transition={{ layout: SPRING }}
                 className={cn(
                   'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
-                  'md:min-h-14 md:py-1.5 md:grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
+                  'md:min-h-[58px] md:py-1.5 md:grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
                 )}
               >
                 {washIds.has(t.id) && (

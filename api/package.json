@@ -17,6 +17,7 @@
     "seed": "prisma db seed",
     "categories:report": "tsx scripts/category-report.ts",
     "emails:reparse": "tsx scripts/reparse-unparsed.ts",
+    "emails:retime": "tsx scripts/retime-emails.ts",
     "postinstall": "prisma generate",
     "dev:server": "tsx watch --include .env --env-file=.env src/server.ts",
     "dev:worker": "tsx watch --include .env --env-file=.env src/worker.ts"

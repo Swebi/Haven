@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { HttpError } from '../lib/errors.js';
 import { prisma, Prisma } from '../lib/prisma.js';
-import { transactionInclude, type TransactionWithCategory } from '../lib/serialize.js';
+import {
+  serializeTransactionRow,
+  type TransactionRow,
+  type WireTransaction,
+} from '../lib/serialize.js';
 
 /**
  * The transactions list, one page at a time. Keyset ("seek") pagination: the cursor carries the
@@ -117,12 +121,27 @@ function decodeCursor(cursor: string, length: number): string[] {
   );
 }
 
+/** The columns `serializeTransactionRow` reads, for a query over t, c, g (the group) and a. */
+export const TRANSACTION_ROW_COLUMNS = Prisma.sql`
+  t.id, t.direction, t.amount::text AS amount, t."accountId",
+  a.bank AS account_bank, a.kind AS account_kind, a.last4 AS account_last4,
+  a.nickname AS account_nickname,
+  t.vpa, t."upiRef", t.merchant, t."merchantKey",
+  to_char(t."txnDate", 'YYYY-MM-DD') AS "txnDate",
+  to_char(t."receivedAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt",
+  t.note, t."categoryId", c.name AS category_name, c.icon AS category_icon,
+  g.id AS group_id, g.name AS group_name, g.icon AS group_icon, t."taggedBy"`;
+
+/**
+ * One page in ONE round trip: the keyset page and everything the row shows (category, its
+ * group, the account), joined, with only the columns the UI reads. Rows come back wire-ready.
+ */
 export async function listTransactions(
   filter: ListFilter,
   sort: SortKey,
   dir: 'asc' | 'desc',
   cursor: string | undefined,
-): Promise<{ transactions: TransactionWithCategory[]; nextCursor: string | null }> {
+): Promise<{ transactions: WireTransaction[]; nextCursor: string | null }> {
   const cols = columns(sort, dir);
   const where = [
     Prisma.sql`t."userId" = ${filter.userId}`,
@@ -138,15 +157,27 @@ export async function listTransactions(
   if (cursor !== undefined) where.push(after(cols, decodeCursor(cursor, cols.length)));
 
   const keys = cols.map((c, i) => Prisma.sql`(${c.expr})::text AS ${Prisma.raw(`k${String(i)}`)}`);
+  const keyNames = cols.map((_, i) => Prisma.raw(`page.k${String(i)}`));
   const order = cols.map((c) => Prisma.sql`${c.expr} ${Prisma.raw(c.dir.toUpperCase())}`);
-  // One more row than a page tells whether another page exists.
-  const rows = await prisma.$queryRaw<Record<string, string>[]>`
-    SELECT t.id, ${Prisma.join(keys)}
-    FROM "Transaction" t
+  // One statement, two stages: the keyset page is found on narrow rows (the sort can touch the
+  // whole range), then only its rows are joined to everything the row shows. One more row than
+  // a page tells whether another page exists.
+  const rows = await prisma.$queryRaw<(TransactionRow & Record<string, string | null>)[]>`
+    WITH page AS (
+      SELECT t.id, ${Prisma.join(keys)}
+      FROM "Transaction" t
+      LEFT JOIN "Category" c ON c.id = t."categoryId"
+      WHERE ${Prisma.join(where, ' AND ')}
+      ORDER BY ${Prisma.join(order)}
+      LIMIT ${PAGE_SIZE + 1}
+    )
+    SELECT ${TRANSACTION_ROW_COLUMNS}, ${Prisma.join(keyNames)}
+    FROM page
+    JOIN "Transaction" t ON t.id = page.id
     LEFT JOIN "Category" c ON c.id = t."categoryId"
-    WHERE ${Prisma.join(where, ' AND ')}
-    ORDER BY ${Prisma.join(order)}
-    LIMIT ${PAGE_SIZE + 1}`;
+    LEFT JOIN "Category" g ON g.id = c."parentId"
+    LEFT JOIN "Account" a ON a.id = t."accountId"
+    ORDER BY ${Prisma.join(order)}`;
 
   const page = rows.slice(0, PAGE_SIZE);
   const last = page.at(-1);
@@ -154,16 +185,5 @@ export async function listTransactions(
     rows.length > PAGE_SIZE && last
       ? encodeCursor(cols.map((_, i) => last[`k${String(i)}`] ?? ''))
       : null;
-
-  const ids = page.map((r) => r.id ?? '');
-  const loaded = await prisma.transaction.findMany({
-    where: { userId: filter.userId, id: { in: ids } },
-    include: transactionInclude,
-  });
-  const byId = new Map(loaded.map((t) => [t.id, t]));
-  const transactions = ids.flatMap((id) => {
-    const t = byId.get(id);
-    return t ? [t] : [];
-  });
-  return { transactions, nextCursor };
+  return { transactions: page.map(serializeTransactionRow), nextCursor };
 }

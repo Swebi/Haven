@@ -144,9 +144,19 @@ syncRouter.post('/', async (req, res) => {
   res.status(alreadyQueued ? 200 : 202).json({ ...(await describe(job)), alreadyQueued });
 });
 
+/** The user's sync job, as `GET /api/sync/status` reports it. */
+export async function syncStatusFor(userId: string) {
+  return describe(await syncQueue.getJob(syncJobId(userId)));
+}
+
+/** The user's ai-tagging job, as `GET /api/sync/ai/status` reports it. */
+export async function aiStatusFor(userId: string) {
+  return describeAi(await aiQueue.getJob(aiTagJobId(userId)));
+}
+
 syncRouter.get('/status', async (req, res) => {
   const { id } = currentUser(req);
-  res.json(await describe(await syncQueue.getJob(syncJobId(id))));
+  res.json(await syncStatusFor(id));
 });
 
 /** Re-read old emails to link payments to their account or card. One job per user at a time. */
@@ -164,5 +174,5 @@ syncRouter.get('/relink/status', async (req, res) => {
 
 syncRouter.get('/ai/status', async (req, res) => {
   const { id } = currentUser(req);
-  res.json(await describeAi(await aiQueue.getJob(aiTagJobId(id))));
+  res.json(await aiStatusFor(id));
 });

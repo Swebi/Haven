@@ -4,7 +4,6 @@ import { moneyToString } from '../lib/money.js';
 import { addDays, dayParam, dayRange, rangeQuery } from '../lib/day.js';
 import { accountIdParam, toDateOnly } from '../lib/month.js';
 import { prisma, Prisma } from '../lib/prisma.js';
-import { serializeTransaction } from '../lib/serialize.js';
 import { notFound } from '../lib/errors.js';
 import { currentUser } from '../middleware/auth.js';
 import { spentByDay, spentForRange } from '../services/cashflow.js';
@@ -82,7 +81,7 @@ dataRouter.get('/transactions', async (req, res) => {
     q.dir ?? defaultDir(q.sort),
     q.cursor,
   );
-  res.json({ transactions: transactions.map(serializeTransaction), nextCursor });
+  res.json({ transactions, nextCursor });
 });
 
 /**
@@ -263,8 +262,5 @@ dataRouter.patch('/transactions/:id', async (req, res) => {
   const { id } = z.object({ id: z.string().min(1).max(64) }).parse(req.params);
   const body = tagBody.parse(req.body);
   const result = await tagTransaction(userId, id, body);
-  res.json({
-    transaction: serializeTransaction(result.transaction),
-    updatedOthers: result.updatedOthers,
-  });
+  res.json(result);
 });

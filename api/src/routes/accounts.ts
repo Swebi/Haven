@@ -1,47 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { notFound } from '../lib/errors.js';
-import { toDateOnly } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeAccount } from '../lib/serialize.js';
 import { currentUser } from '../middleware/auth.js';
+import { accountsFor } from '../services/ledger.js';
 
 export const accountsRouter = Router();
-
-/** Bank accounts first, then credit cards, then debit cards. */
-const KIND_ORDER = { ACCOUNT: 0, CREDIT_CARD: 1, DEBIT_CARD: 2 } as const;
 
 /** Every account and card of this user (last 4 only), with how often and when it was used. */
 accountsRouter.get('/', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const [accounts, usage] = await Promise.all([
-    prisma.account.findMany({ where: { userId } }),
-    prisma.transaction.groupBy({
-      by: ['accountId'],
-      where: { userId, accountId: { not: null } },
-      _count: { _all: true },
-      _min: { txnDate: true },
-      _max: { txnDate: true },
-    }),
-  ]);
-  const usageById = new Map(usage.map((u) => [u.accountId, u]));
-
-  const rows = accounts.map((a) => {
-    const u = usageById.get(a.id);
-    return {
-      ...serializeAccount(a),
-      paymentCount: u?._count._all ?? 0,
-      firstPaymentDate: u?._min.txnDate ? toDateOnly(u._min.txnDate) : null,
-      lastPaymentDate: u?._max.txnDate ? toDateOnly(u._max.txnDate) : null,
-    };
-  });
-  rows.sort(
-    (a, b) =>
-      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-      (b.lastPaymentDate ?? '').localeCompare(a.lastPaymentDate ?? '') ||
-      a.last4.localeCompare(b.last4),
-  );
-  res.json({ accounts: rows });
+  res.json(await accountsFor(userId));
 });
 
 const nicknameBody = z.object({

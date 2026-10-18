@@ -67,3 +67,34 @@ export const rangeQuery = z
     return { from: r.from, to: r.to > today ? today : r.to };
   })
   .refine((r) => r.from <= r.to, 'The range cannot start after today.');
+
+/** The last day of the month `day` falls in. */
+export function endOfMonthDay(day: string): string {
+  const d = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+}
+
+/** A calendar month as a range, `to` clamped to today (so this month means month to date). */
+export function monthDays(month: string, today: string): { from: string; to: string } {
+  const from = `${month}-01`;
+  const end = endOfMonthDay(from);
+  return { from, to: end > today ? today : end };
+}
+
+/** Exactly one calendar month (this month counts up to today). The client's `isMonthRange`. */
+export function isMonthRange(r: { from: string; to: string }, today: string): boolean {
+  const m = monthDays(r.from.slice(0, 7), today);
+  return r.from.endsWith('-01') && r.from === m.from && r.to === m.to;
+}
+
+/**
+ * The page's default range, the client's `defaultRange`: this month, or the newest month with
+ * payments if this one has none yet. `months` is newest first.
+ */
+export function defaultRange(today: string, months: string[]): { from: string; to: string } {
+  const current = today.slice(0, 7);
+  const month = months.includes(current) ? current : (months[0] ?? current);
+  return monthDays(month, today);
+}

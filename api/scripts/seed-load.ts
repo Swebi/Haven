@@ -22,7 +22,9 @@ const LOAD_PASSWORD = 'load12345';
 const DAYS = 395;
 
 if (process.env.HAVEN_LOAD_SEED !== '1') {
-  console.error('seed-load is off by default. Set HAVEN_LOAD_SEED=1 to run it on a scratch database.');
+  console.error(
+    'seed-load is off by default. Set HAVEN_LOAD_SEED=1 to run it on a scratch database.',
+  );
   process.exit(1);
 }
 const COUNT = Number(process.env.LOAD_SEED_COUNT ?? 12000);
@@ -42,7 +44,16 @@ const rand = rng(42);
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)] as T;
 
 const SYLLABLES = ['ka', 'ra', 'mi', 'tor', 'ven', 'lo', 'shi', 'pa', 'den', 'mar', 'zo', 'ul'];
-const SUFFIXES = ['STORES', 'CAFE', 'MART', 'TRADERS', 'FOODS', 'ENTERPRISES', 'PVT LTD', 'KITCHEN'];
+const SUFFIXES = [
+  'STORES',
+  'CAFE',
+  'MART',
+  'TRADERS',
+  'FOODS',
+  'ENTERPRISES',
+  'PVT LTD',
+  'KITCHEN',
+];
 const BRANDS = ['SWIGGY', 'ZOMATO', 'AMAZON PAY', 'UBER INDIA', 'BLINKIT', 'ZEPTO', 'BLUE TOKAI'];
 
 function vendorName(i: number): string {
@@ -86,7 +97,13 @@ async function main(): Promise<void> {
   const accounts = await Promise.all(
     accountSpecs.map((s, i) =>
       prisma.account.create({
-        data: { id: `load-account-${i + 1}`, userId: user.id, bank: 'hdfc', kind: s.kind, last4: s.last4 },
+        data: {
+          id: `load-account-${i + 1}`,
+          userId: user.id,
+          bank: 'hdfc',
+          kind: s.kind,
+          last4: s.last4,
+        },
       }),
     ),
   );
@@ -105,12 +122,16 @@ async function main(): Promise<void> {
     return {
       merchant,
       merchantKey: toMerchantKey(merchant),
-      vpa: `${merchant.toLowerCase().replace(/[^a-z]/g, '').slice(0, 12)}${i}@okhdfc`,
+      vpa: `${merchant
+        .toLowerCase()
+        .replace(/[^a-z]/g, '')
+        .slice(0, 12)}${i}@okhdfc`,
       debitCat: pick(debitCats),
       creditCat: pick(creditCats),
     };
   });
-  const zipf = () => vendors[Math.min(vendors.length - 1, Math.floor(Math.pow(rand(), 2.2) * vendors.length))];
+  const zipf = () =>
+    vendors[Math.min(vendors.length - 1, Math.floor(Math.pow(rand(), 2.2) * vendors.length))];
 
   // A vendor rule for the most popular fifth, like a user who tagged their regulars.
   const ruled = new Set(vendors.slice(0, 240).map((v) => v.merchantKey));
@@ -139,7 +160,10 @@ async function main(): Promise<void> {
     rows.push({
       userId: user.id,
       gmailMessageId: `load-${seq}`,
-      upiRef: account.kind === 'ACCOUNT' ? `8${seq}${String(Math.floor(rand() * 1e5)).padStart(5, '0')}` : null,
+      upiRef:
+        account.kind === 'ACCOUNT'
+          ? `8${seq}${String(Math.floor(rand() * 1e5)).padStart(5, '0')}`
+          : null,
       direction: credit ? 'CREDIT' : 'DEBIT',
       amount: amount(),
       accountLast4: account.last4,
@@ -148,7 +172,9 @@ async function main(): Promise<void> {
       merchant: v.merchant,
       merchantKey: v.merchantKey,
       txnDate: new Date(`${day}T00:00:00Z`),
-      receivedAt: new Date(new Date(`${day}T00:00:00+05:30`).getTime() + Math.floor(rand() * 86_400_000)),
+      receivedAt: new Date(
+        new Date(`${day}T00:00:00+05:30`).getTime() + Math.floor(rand() * 86_400_000),
+      ),
       categoryId: taggedBy ? (credit ? v.creditCat : v.debitCat) : null,
       taggedBy,
     });
@@ -158,7 +184,9 @@ async function main(): Promise<void> {
   }
   await prisma.$executeRawUnsafe('ANALYZE "Transaction"');
   const n = await prisma.transaction.count({ where: { userId: user.id } });
-  console.log(`Seeded ${LOAD_EMAIL} with ${n} payments over ${DAYS + 1} days, ${accounts.length} accounts.`);
+  console.log(
+    `Seeded ${LOAD_EMAIL} with ${n} payments over ${DAYS + 1} days, ${accounts.length} accounts.`,
+  );
 }
 
 main()

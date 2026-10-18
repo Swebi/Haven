@@ -1,36 +1,32 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AUTH_COOKIE, verifyAuthToken } from '../lib/jwt.js';
 import { unauthorized } from '../lib/errors.js';
-import { prisma } from '../lib/prisma.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      user?: { id: string; email: string };
+      user?: { id: string };
     }
   }
 }
 
-export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+/**
+ * Verifies the session JWT's signature and expiry only: no database lookup per request. Every
+ * query is scoped by this user id, so a token for a user that no longer exists reads nothing.
+ * `/api/auth/me` still looks the user up (the client's session check).
+ */
+export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
   const cookies = req.cookies as Record<string, string | undefined>;
   const token = cookies[AUTH_COOKIE];
   const userId = token ? verifyAuthToken(token) : null;
   if (!userId) throw unauthorized();
-
-  // The user may have been deleted since the token was issued.
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, email: true },
-  });
-  if (!user) throw unauthorized();
-
-  req.user = user;
+  req.user = { id: userId };
   next();
 }
 
 /** The authenticated user. Only call from routes behind requireAuth. */
-export function currentUser(req: Request): { id: string; email: string } {
+export function currentUser(req: Request): { id: string } {
   if (!req.user) throw unauthorized();
   return req.user;
 }

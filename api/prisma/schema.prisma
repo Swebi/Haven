@@ -87,6 +87,7 @@ model Category {
   // migration: CREATE UNIQUE INDEX "Category_slug_system_key" ON "Category"("slug") WHERE "userId" IS NULL.
   @@unique([userId, slug])
   @@index([parentId])
+  @@index([userId, parentId])
 }
 
 /// Audit trail of the free-text to Category migration. Read-only after the migration.
@@ -141,7 +142,10 @@ model Transaction {
   @@index([userId, txnDate])
   @@index([userId, merchantKey])
   @@index([userId, categoryId])
-  @@index([userId, accountId])
+  // Account-scoped range queries (overview, summary, heatmap, counts, list for one account).
+  @@index([userId, accountId, txnDate])
+  // Plus a partial index for untagged rows, in raw SQL (migration 20261019100000_perf_indexes):
+  // "Transaction_userId_txnDate_untagged_idx" ON ("userId", "txnDate") WHERE "categoryId" IS NULL.
 }
 
 /// A bank account or card, known only by its last 4 digits. Never a full number, CVV, expiry

@@ -1,47 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { slugify } from '../data/categories.js';
-import type { Category } from '../generated/prisma/client.js';
 import { HttpError, notFound } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
+import { categoryNode, categoryTreeFor } from '../services/ledger.js';
 
 export const categoriesRouter = Router();
-
-interface CategoryNode {
-  id: string;
-  parentId: string | null;
-  slug: string;
-  name: string;
-  description: string;
-  icon: string;
-  keywords: string[];
-  kind: Category['kind'];
-  directions: Category['directions'];
-  isSystem: boolean;
-  /** Payments of this user tagged directly with this category. */
-  usageCount: number;
-  children: CategoryNode[];
-}
-
-function node(c: Category, usage: Map<string, number>): CategoryNode {
-  return {
-    id: c.id,
-    parentId: c.parentId,
-    slug: c.slug,
-    name: c.name,
-    description: c.description,
-    icon: c.icon,
-    keywords: c.keywords,
-    kind: c.kind,
-    directions: c.directions,
-    isSystem: c.isSystem,
-    usageCount: usage.get(c.id) ?? 0,
-    children: [],
-  };
-}
-
-const RECENT_LIMIT = 6;
 
 const listQuery = z.object({ direction: z.enum(['DEBIT', 'CREDIT']).optional() });
 
@@ -49,47 +14,7 @@ const listQuery = z.object({ direction: z.enum(['DEBIT', 'CREDIT']).optional() }
 categoriesRouter.get('/', async (req, res) => {
   const { id: userId } = currentUser(req);
   const { direction } = listQuery.parse(req.query);
-
-  const [rows, usageRows, ruleRows] = await Promise.all([
-    prisma.category.findMany({
-      where: {
-        archivedAt: null,
-        OR: [{ userId: null }, { userId }],
-        ...(direction ? { directions: { in: [direction, 'BOTH'] } } : {}),
-      },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    }),
-    prisma.transaction.groupBy({
-      by: ['categoryId'],
-      where: { userId, categoryId: { not: null } },
-      _count: { _all: true },
-    }),
-    // A vendor rule is rewritten every time its vendor is tagged, so updatedAt orders "recent".
-    prisma.vendorRule.findMany({
-      where: { userId },
-      orderBy: { updatedAt: 'desc' },
-      select: { categoryId: true },
-      take: 60,
-    }),
-  ]);
-
-  const usage = new Map<string, number>();
-  for (const u of usageRows) if (u.categoryId) usage.set(u.categoryId, u._count._all);
-
-  const nodes = new Map(rows.map((c) => [c.id, node(c, usage)]));
-  const roots: CategoryNode[] = [];
-  for (const n of nodes.values()) {
-    if (n.parentId === null) roots.push(n);
-    else nodes.get(n.parentId)?.children.push(n); // a child whose group is hidden is hidden too
-  }
-
-  const recent: string[] = [];
-  for (const r of ruleRows) {
-    if (nodes.has(r.categoryId) && !recent.includes(r.categoryId)) recent.push(r.categoryId);
-    if (recent.length === RECENT_LIMIT) break;
-  }
-
-  res.json({ categories: roots, recent });
+  res.json(await categoryTreeFor(userId, direction));
 });
 
 const nameField = z
@@ -192,7 +117,7 @@ categoriesRouter.post('/', async (req, res) => {
       isSystem: false,
     },
   });
-  res.status(201).json({ category: node(created, new Map()) });
+  res.status(201).json({ category: categoryNode(created, new Map()) });
 });
 
 const patchBody = z
@@ -240,5 +165,5 @@ categoriesRouter.patch('/:id', async (req, res) => {
       },
     });
   });
-  res.json({ category: node(updated, new Map()) });
+  res.json({ category: categoryNode(updated, new Map()) });
 });

@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { isProduction } from '../env.js';
-import { HttpError } from '../lib/errors.js';
+import { HttpError, unauthorized } from '../lib/errors.js';
 import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_MS, signAuthToken } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser, requireAuth } from '../middleware/auth.js';
@@ -70,6 +70,12 @@ authRouter.post('/logout', (_req, res) => {
   res.status(204).end();
 });
 
-authRouter.get('/me', requireAuth, (req, res) => {
-  res.json({ user: currentUser(req) });
+authRouter.get('/me', requireAuth, async (req, res) => {
+  // The one place the session is checked against the database: a deleted user signs out here.
+  const user = await prisma.user.findUnique({
+    where: { id: currentUser(req).id },
+    select: { id: true, email: true },
+  });
+  if (!user) throw unauthorized();
+  res.json({ user });
 });

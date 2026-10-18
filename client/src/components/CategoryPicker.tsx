@@ -1,6 +1,6 @@
 import { Check, Search } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { searchCategories, type Catalog, type FlatCategory } from '@/lib/categories';
@@ -385,7 +385,13 @@ function GroupCard({
   );
 }
 
-function SubItem({
+/**
+ * One subcategory tile. Memoized (a selection re-renders the two tiles it changes), and the
+ * selection ring and check badge are only mounted once the tile has been selected: until then
+ * they are invisible (pathLength 0, opacity 0), so a tile that was never picked draws exactly
+ * the same without them. Once mounted they stay, so deselecting animates back as before.
+ */
+const SubItem = memo(function SubItem({
   node,
   selected,
   tabbable,
@@ -401,6 +407,10 @@ function SubItem({
   reduced: boolean;
 }) {
   const transition = { duration: reduced ? 0 : DURATION.base, ease: EASE_OUT };
+  const [armed, setArmed] = useState(selected);
+  // Selected when the sheet opened: the ring is simply there (the old initial={false}).
+  const [armedAtMount] = useState(selected);
+  if (selected && !armed) setArmed(true);
   return (
     <button
       type="button"
@@ -423,36 +433,46 @@ function SubItem({
           className="pointer-events-none absolute -inset-px size-[calc(100%+2px)] -rotate-90"
           aria-hidden="true"
         >
-          <motion.circle
-            cx="22"
-            cy="22"
-            r="21.25"
-            fill="none"
-            stroke="var(--brand)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            initial={false}
-            animate={{ pathLength: selected ? 1 : 0, opacity: selected ? 1 : 0 }}
-            transition={transition}
-          />
-        </svg>
-        <AnimatePresence>
-          {selected && (
-            <motion.span
-              className="bg-brand text-brand-foreground absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full"
-              initial={{ scale: 0.5, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.5, opacity: 0 }}
-              transition={transition}
-            >
-              <Check className="size-2.5" strokeWidth={2.5} aria-hidden="true" />
-            </motion.span>
+          {armed && (
+            // Its own presence context: the group list above is an AnimatePresence with
+            // initial={false}, which would make a ring mounted later skip its draw-in.
+            <AnimatePresence>
+              <motion.circle
+                cx="22"
+                cy="22"
+                r="21.25"
+                fill="none"
+                stroke="var(--brand)"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                // Armed by a later pick: it starts from the resting state the old always-mounted
+                // ring sat in (pathLength 0, opacity 0) and draws in with the same transition.
+                initial={armedAtMount ? false : { pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: selected ? 1 : 0, opacity: selected ? 1 : 0 }}
+                transition={transition}
+              />
+            </AnimatePresence>
           )}
-        </AnimatePresence>
+        </svg>
+        {armed && (
+          <AnimatePresence>
+            {selected && (
+              <motion.span
+                className="bg-brand text-brand-foreground absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full"
+                initial={{ scale: 0.5, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.5, opacity: 0 }}
+                transition={transition}
+              >
+                <Check className="size-2.5" strokeWidth={2.5} aria-hidden="true" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        )}
       </span>
       <span className="text-muted-foreground max-w-full truncate font-mono text-[11px] lowercase">
         {node.name}
       </span>
     </button>
   );
-}
+});

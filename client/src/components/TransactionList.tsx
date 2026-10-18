@@ -1,6 +1,17 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  startTransition,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import { maskLast4 } from '@/lib/banks';
 import { forDirection, type Catalog } from '@/lib/categories';
 import { formatAmount, formatDay, formatTime, formatVendor } from '@/lib/format';
@@ -8,13 +19,17 @@ import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import { suggestCategory } from '@/lib/suggest';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
 import { cn, FOCUS_RING } from '@/lib/utils';
-import { CategoryCombobox } from './CategoryCombobox';
+import {
+  CategoryCell,
+  CategoryPopover,
+  type CategoryPopoverHandle,
+  type CellActions,
+} from './CategoryCombobox';
 import { Skeleton } from './Skeleton';
 import { TagSource } from './TagSource';
 import type { NewCategoryInput } from './CreateCategoryForm';
 
-// The full picker is only fetched when someone opens it, so the ledger loads without it.
-const TagSheet = lazy(() => import('./TagSheet'));
+import { TagSheet } from './lazy-chunks';
 
 interface Props {
   transactions: Transaction[];
@@ -52,7 +67,12 @@ export interface Sort {
 const STAGGER_ROWS = 12;
 const STAGGER_SECONDS = 0.035;
 
-export function TransactionList({
+/**
+ * The list. Rows are memoized (a tag re-renders only the rows it changes) and share ONE
+ * category picker, anchored to whichever row's cell is active. Callbacks reach the latest
+ * props through a ref, so they stay stable for the memoized rows.
+ */
+export const TransactionList = memo(function TransactionList({
   transactions,
   catalog,
   dimmed,
@@ -105,13 +125,74 @@ export function TransactionList({
     () => new Map(transactions.slice(0, STAGGER_ROWS).map((t, i) => [t.id, i])),
   );
 
-  const focusRow = useCallback(
-    (index: number) => {
-      // Clamp so the last row keeps focus instead of dropping it to <body>.
-      const target = transactions[Math.min(Math.max(index, 0), transactions.length - 1)];
-      if (target) cells.current.get(target.id)?.focus();
+  // The category pickers (mounted only for rows whose picker is open or fading out), and the
+  // row whose picker is open.
+  const picker = useRef<CategoryPopoverHandle>(null);
+  const contentId = useId();
+  const [pickerId, setPickerId] = useState<string | null>(null);
+
+  // Latest props for the stable callbacks below.
+  const latest = useRef({ transactions, collapseTagged, onTag });
+  useEffect(() => {
+    latest.current = { transactions, collapseTagged, onTag };
+  });
+
+  const focusRow = useCallback((index: number) => {
+    const list = latest.current.transactions;
+    // Clamp so the last row keeps focus instead of dropping it to <body>.
+    const target = list[Math.min(Math.max(index, 0), list.length - 1)];
+    if (target) cells.current.get(target.id)?.focus();
+  }, []);
+
+  /** Keyboard flow: after saving, jump to the next row (resolved by id before it can leave). */
+  const save = useCallback((t: Transaction, category: CategoryRef | null) => {
+    const { transactions: list, collapseTagged: collapse, onTag: tag } = latest.current;
+    const index = list.findIndex((x) => x.id === t.id);
+    const next = list[index + 1] ?? (collapse ? list[index - 1] : t);
+    tag(t, category);
+    requestAnimationFrame(() => {
+      if (next) cells.current.get(next.id)?.focus();
+    });
+  }, []);
+
+  const actions = useMemo<CellActions>(() => {
+    const find = (id: string) => latest.current.transactions.find((t) => t.id === id);
+    return {
+      toggle: (id, el) => {
+        const t = find(id);
+        if (t) picker.current?.toggle(t, el);
+      },
+      type: (id, el, key) => {
+        const t = find(id);
+        if (t) picker.current?.type(t, el, key);
+      },
+      navigate: (id, dir) => {
+        focusRow(latest.current.transactions.findIndex((t) => t.id === id) + dir);
+      },
+      register: (id, el) => {
+        if (el) cells.current.set(id, el);
+        else cells.current.delete(id);
+      },
+    };
+  }, [focusRow]);
+
+  // The sheet is a large tree (every category): it renders in a transition, so the click that
+  // opens it is not held up by that work. It appears the same way, as soon as it is ready.
+  const openSheet = useCallback((id: string) => {
+    startTransition(() => {
+      setSheet({ id, query: '' });
+    });
+  }, []);
+  const browse = useCallback((t: Transaction, query: string) => {
+    startTransition(() => {
+      setSheet({ id: t.id, query });
+    });
+  }, []);
+  const navigateFrom = useCallback(
+    (t: Transaction, dir: -1 | 1) => {
+      focusRow(latest.current.transactions.findIndex((x) => x.id === t.id) + dir);
     },
-    [transactions],
+    [focusRow],
   );
 
   return (
@@ -136,102 +217,37 @@ export function TransactionList({
       </div>
       <ul aria-label="transactions" className="relative">
         <AnimatePresence mode="popLayout">
-          {transactions.map((t, index) => {
-            const stagger = staggerIndex.get(t.id);
+          {transactions.map((t) => {
+            const washed = washIds.has(t.id);
             return (
-              <motion.li
+              <TransactionRow
                 key={t.id}
-                layout={collapseTagged ? 'position' : false}
-                initial={stagger === undefined ? false : { opacity: 0, y: 8 }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: {
-                    duration: DURATION.slow,
-                    ease: EASE_OUT,
-                    delay: (stagger ?? 0) * STAGGER_SECONDS,
-                  },
-                }}
-                exit={{ opacity: 0, scale: 0.98, transition: { duration: DURATION.fast } }}
-                transition={{ layout: SPRING }}
-                onClick={(e) => {
-                  // The category cell keeps its own click and keyboard behaviour.
-                  if ((e.target as HTMLElement).closest('button, input, a, [role="combobox"]')) return;
-                  setSheet({ id: t.id, query: '' });
-                }}
-                className={cn(
-                  'cursor-pointer txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
-                  'md:min-h-[58px] md:grid-cols-[64px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
-                )}
-              >
-                {washIds.has(t.id) && (
-                  <span key={washKey} className="row-wash" aria-hidden="true" />
-                )}
-                <span className="text-muted-foreground order-3 font-mono text-xs tabular-nums md:order-none">
-                  {formatDay(t.txnDate)}
-                  {formatTime(t.receivedAt, t.txnDate) && (
-                    <span className="hidden text-[11px] md:block">
-                      {formatTime(t.receivedAt, t.txnDate)}
-                    </span>
-                  )}
-                </span>
-                <span className="order-1 min-w-0 md:order-none">
-                  <span className="block truncate text-sm" title={formatVendor(t.merchant)}>
-                    {formatVendor(t.merchant)}
-                  </span>
-                  <span
-                    className="text-muted-foreground hidden truncate font-mono text-[11px] md:block"
-                    title={t.vpa}
-                  >
-                    {t.vpa}
-                    {t.account && !t.vpa.endsWith(t.account.last4) && (
-                      <> · {maskLast4(t.account.last4)}</>
-                    )}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    'order-2 text-right font-mono text-sm tabular-nums md:order-none',
-                    t.direction === 'CREDIT' && 'text-muted-foreground',
-                  )}
-                >
-                  {t.direction === 'CREDIT' ? '+' : ''}
-                  {formatAmount(t.amount)}
-                </span>
-                <span className="order-4 -mr-2.5 flex min-w-0 items-center justify-between gap-2 justify-self-end md:order-none md:mr-0 md:justify-self-stretch">
-                  <CategoryCombobox
-                    ref={(el) => {
-                      if (el) cells.current.set(t.id, el);
-                      else cells.current.delete(t.id);
-                    }}
-                    transaction={t}
-                    catalog={catalogs[t.direction]}
-                    suggestion={suggestCategory(t.merchantKey, catalogs[t.direction])}
-                    onCreateCategory={onCreateCategory}
-                    onBrowse={(query) => {
-                      setSheet({ id: t.id, query });
-                    }}
-                    onSave={(category) => {
-                      // Keyboard flow: after saving, jump to the next row. Resolve it by id now,
-                      // because with "only untagged" this row is about to leave the list.
-                      const next =
-                        transactions[index + 1] ?? (collapseTagged ? transactions[index - 1] : t);
-                      onTag(t, category);
-                      requestAnimationFrame(() => {
-                        if (next) cells.current.get(next.id)?.focus();
-                      });
-                    }}
-                    onNavigate={(dir) => {
-                      focusRow(index + dir);
-                    }}
-                  />
-                  <TagSource taggedBy={t.taggedBy} />
-                </span>
-              </motion.li>
+                t={t}
+                stagger={staggerIndex.get(t.id)}
+                collapseTagged={collapseTagged}
+                washed={washed}
+                washKey={washed ? washKey : 0}
+                pickerOpen={pickerId === t.id}
+                contentId={contentId}
+                actions={actions}
+                onOpenSheet={openSheet}
+              />
             );
           })}
         </AnimatePresence>
       </ul>
+      <CategoryPopover
+        ref={picker}
+        transactions={transactions}
+        contentId={contentId}
+        catalogs={catalogs}
+        onOpenIdChange={setPickerId}
+        onRowClick={openSheet}
+        onSave={save}
+        onBrowse={browse}
+        onCreateCategory={onCreateCategory}
+        onNavigate={navigateFrom}
+      />
       <div ref={end} aria-hidden="true" />
       {loadingMore && (
         <ul aria-busy="true" aria-label="loading more payments">
@@ -284,7 +300,97 @@ export function TransactionList({
       )}
     </div>
   );
-}
+});
+
+/**
+ * One payment. Memoized: it re-renders only when its own payment, wash or picker state
+ * changes. The ref reaches the motion.li, which AnimatePresence's popLayout needs to pop an
+ * exiting row out of the flow.
+ */
+const TransactionRow = memo(function TransactionRow({
+  ref,
+  t,
+  stagger,
+  collapseTagged,
+  washed,
+  washKey,
+  pickerOpen,
+  contentId,
+  actions,
+  onOpenSheet,
+}: {
+  ref?: Ref<HTMLLIElement>;
+  t: Transaction;
+  stagger: number | undefined;
+  collapseTagged: boolean;
+  washed: boolean;
+  washKey: number;
+  pickerOpen: boolean;
+  contentId: string;
+  actions: CellActions;
+  onOpenSheet: (id: string) => void;
+}) {
+  return (
+    <motion.li
+      ref={ref}
+      layout={collapseTagged ? 'position' : false}
+      initial={stagger === undefined ? false : { opacity: 0, y: 8 }}
+      animate={{
+        opacity: 1,
+        y: 0,
+        transition: {
+          duration: DURATION.slow,
+          ease: EASE_OUT,
+          delay: (stagger ?? 0) * STAGGER_SECONDS,
+        },
+      }}
+      exit={{ opacity: 0, scale: 0.98, transition: { duration: DURATION.fast } }}
+      transition={{ layout: SPRING }}
+      onClick={(e) => {
+        // The category cell keeps its own click and keyboard behaviour.
+        if ((e.target as HTMLElement).closest('button, input, a, [role="combobox"]')) return;
+        onOpenSheet(t.id);
+      }}
+      className={cn(
+        'txn-row border-hairline grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
+        'md:min-h-[58px] md:grid-cols-[64px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
+      )}
+    >
+      {washed && <span key={washKey} className="row-wash" aria-hidden="true" />}
+      <span className="text-muted-foreground order-3 font-mono text-xs tabular-nums md:order-none">
+        {formatDay(t.txnDate)}
+        {formatTime(t.receivedAt, t.txnDate) && (
+          <span className="hidden text-[11px] md:block">{formatTime(t.receivedAt, t.txnDate)}</span>
+        )}
+      </span>
+      <span className="order-1 min-w-0 md:order-none">
+        <span className="block truncate text-sm" title={formatVendor(t.merchant)}>
+          {formatVendor(t.merchant)}
+        </span>
+        <span
+          className="text-muted-foreground hidden truncate font-mono text-[11px] md:block"
+          title={t.vpa}
+        >
+          {t.vpa}
+          {t.account && !t.vpa.endsWith(t.account.last4) && <> · {maskLast4(t.account.last4)}</>}
+        </span>
+      </span>
+      <span
+        className={cn(
+          'order-2 text-right font-mono text-sm tabular-nums md:order-none',
+          t.direction === 'CREDIT' && 'text-muted-foreground',
+        )}
+      >
+        {t.direction === 'CREDIT' ? '+' : ''}
+        {formatAmount(t.amount)}
+      </span>
+      <span className="order-4 -mr-2.5 flex min-w-0 items-center justify-between gap-2 justify-self-end md:order-none md:mr-0 md:justify-self-stretch">
+        <CategoryCell transaction={t} open={pickerOpen} contentId={contentId} actions={actions} />
+        <TagSource taggedBy={t.taggedBy} />
+      </span>
+    </motion.li>
+  );
+});
 
 function SortHeader({
   label,

@@ -18,6 +18,7 @@ import { InlineError, SummarySection } from '@/components/SummarySection';
 import { SyncButton } from '@/components/SyncButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { TransactionList, type Sort } from '@/components/TransactionList';
+import { preloadLedgerChunks } from '@/components/lazy-chunks';
 import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
 import { useAiTagging } from '@/hooks/useAiTagging';
@@ -178,6 +179,9 @@ export function Ledger() {
     latestView.current = view;
   }, [view]);
 
+  // Warm the chunks the user can open next (the tag sheet), once the page is idle.
+  useEffect(() => (ready ? whenIdle(preloadLedgerChunks) : undefined), [ready]);
+
   // Warm the months the month picker steps to next, once the page is idle.
   const settledKey =
     ready && ledger.keys && !summary.loading && !txns.loading ? ledger.keys.list : null;
@@ -312,7 +316,9 @@ export function Ledger() {
     updateParams({ google: null, reason: null });
   }, [params, sync, updateParams]);
 
-  function connectGmail() {
+  // Handlers are stable (useCallback) and the sections memoized, so a change to one figure
+  // re-renders only the section that shows it.
+  const connectGmail = useCallback(() => {
     api<{ url: string }>('/google/connect').then(
       ({ url }) => {
         window.location.assign(url);
@@ -321,9 +327,9 @@ export function Ledger() {
         toast.error('cannot start the Google connection', { description: errorMessage(err) });
       },
     );
-  }
+  }, []);
 
-  async function disconnectGmail() {
+  const disconnectGmail = useCallback(async () => {
     try {
       await api('/google', { method: 'DELETE' });
       toast('Gmail disconnected', { description: 'imported payments are kept.' });
@@ -331,44 +337,153 @@ export function Ledger() {
     } catch (err) {
       toast.error('Gmail is still connected', { description: errorMessage(err) });
     }
-  }
+  }, []);
 
-  async function renameAccount(id: string, nickname: string | null) {
+  const renameAccount = useCallback(async (id: string, nickname: string | null) => {
     await api(`/accounts/${id}`, { method: 'PATCH', body: { nickname } });
     refresh(latestView.current, ['accounts'], false);
-  }
+  }, []);
 
-  function startSync(target: string | null) {
-    setOutcome(null);
-    sync.start(target).catch((err: unknown) => {
-      toast.error('sync did not start', { description: errorMessage(err) });
-      if (err instanceof ApiError && err.code === 'needs_reconnect') {
-        refresh(latestView.current, ['google'], false);
-      }
-    });
-  }
+  const startSyncJob = sync.start;
+  const startSync = useCallback(
+    (target: string | null) => {
+      setOutcome(null);
+      startSyncJob(target).catch((err: unknown) => {
+        toast.error('sync did not start', { description: errorMessage(err) });
+        if (err instanceof ApiError && err.code === 'needs_reconnect') {
+          refresh(latestView.current, ['google'], false);
+        }
+      });
+    },
+    [startSyncJob],
+  );
+  const syncMonth = sync.status?.month ?? null;
+  const retrySync = useCallback(() => {
+    startSync(syncMonth);
+  }, [startSync, syncMonth]);
 
-  async function createCategory(input: NewCategoryInput): Promise<CategoryNode> {
+  const overviewKey = ledger.keys?.overview ?? null;
+  const summaryKey = ledger.keys?.summary ?? null;
+  const retryOverview = useCallback(() => {
+    if (overviewKey) retry([overviewKey]);
+  }, [overviewKey]);
+  const retrySummary = useCallback(() => {
+    if (summaryKey) retry([summaryKey]);
+  }, [summaryKey]);
+  const retryAccounts = useCallback(() => {
+    retry(['accounts']);
+  }, []);
+  const selectMonth = useCallback(
+    (m: string) => {
+      selectRange(monthRange(m, today));
+    },
+    [selectRange, today],
+  );
+  const selectAccount = useCallback(
+    (id: string | null) => {
+      // Replace, not push: the scope is a filter. The range stays as it is.
+      updateParams({ account: id });
+    },
+    [updateParams],
+  );
+  const selectDay = useCallback(
+    (d: string) => {
+      // A filter: replace, not push. Clicking the picked day again clears it.
+      updateParams({ day: d === day ? null : d });
+    },
+    [day, updateParams],
+  );
+  const scrollToTransactions = useCallback(() => {
+    document
+      .getElementById('transactions')
+      ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }, [reduced]);
+  const filterGroup = useCallback(
+    (id: string) => {
+      updateParams({ group: groupId === id ? null : id });
+      if (groupId !== id) scrollToTransactions();
+    },
+    [groupId, updateParams, scrollToTransactions],
+  );
+  const showUntagged = useCallback(() => {
+    updateParams({ untagged: '1' });
+    scrollToTransactions();
+  }, [updateParams, scrollToTransactions]);
+  // The range as a value: a new object only when the days change.
+  const shownRange = useMemo(() => ({ from: range.from, to: range.to }), [range.from, range.to]);
+  const accountsData = accounts.data?.accounts ?? null;
+  const accountsBlock = useMemo(
+    () =>
+      accounts.error ? (
+        <InlineError
+          message={`your accounts did not load: ${accounts.error}`}
+          onRetry={retryAccounts}
+        />
+      ) : (
+        <AccountsBlock
+          accounts={accountsData}
+          selectedId={accountId}
+          onSelect={selectAccount}
+          onRename={renameAccount}
+        />
+      ),
+    [accounts.error, accountsData, accountId, retryAccounts, selectAccount, renameAccount],
+  );
+  const summaryAside = useMemo(
+    () => (
+      <div className="flex items-center gap-2">
+        <MonthPicker
+          months={monthList}
+          value={rangeMonth}
+          anchor={overviewMonth}
+          onChange={selectMonth}
+        />
+        <RangePicker
+          value={shownRange}
+          today={today}
+          firstDate={firstDate}
+          onChange={selectRange}
+        />
+      </div>
+    ),
+    [monthList, rangeMonth, overviewMonth, selectMonth, shownRange, today, firstDate, selectRange],
+  );
+  const heatmap = useMemo(
+    () => (
+      <SpendHeatmap range={shownRange} data={days.data} selectedDay={day} onSelectDay={selectDay} />
+    ),
+    [shownRange, days.data, day, selectDay],
+  );
+
+  const createCategory = useCallback(async (input: NewCategoryInput): Promise<CategoryNode> => {
     const { category } = await api<{ category: CategoryNode }>('/categories', {
       method: 'POST',
       body: input,
     });
     refresh(latestView.current, ['categories'], false);
     return category;
-  }
+  }, []);
 
-  const tagging = useTagging(catalog, latestView);
+  const { tag: tagRows } = useTagging(catalog, latestView);
+  const listItems = useRef<Transaction[]>([]);
+  useEffect(() => {
+    listItems.current = txns.items ?? [];
+  });
 
-  function tag(
-    t: Transaction,
-    category: CategoryRef | null,
-    options: { note?: string | null; applyToVendor?: boolean } = {},
-  ) {
-    // Optimistic: the rows, the summary, the header counts and the overview change at once (the
-    // wash and the tweens play now); the API answer then settles the vendor's other payments.
-    const changed = tagging.tag(t, category, options, txns.items ?? []);
-    setWash((w) => ({ ids: changed, n: w.n + 1 }));
-  }
+  // Stable, so the memoized list does not re-render when unrelated figures change.
+  const tag = useCallback(
+    (
+      t: Transaction,
+      category: CategoryRef | null,
+      options: { note?: string | null; applyToVendor?: boolean } = {},
+    ) => {
+      // Optimistic: the rows, the summary, the header counts and the overview change at once
+      // (the wash and the tweens play now); the API answer then settles the vendor's others.
+      const changed = tagRows(t, category, options, listItems.current);
+      setWash((w) => ({ ids: changed, n: w.n + 1 }));
+    },
+    [tagRows],
+  );
 
   const connected = google.data?.connected === true && google.data.status === 'ACTIVE';
   // The stage never shows when Gmail needs reconnecting: the banner carries that.
@@ -425,9 +540,7 @@ export function Ledger() {
           progress={sync.status?.progress ?? null}
           outcome={stageOpen ? outcome : null}
           stats={quipStats.data}
-          onRetry={() => {
-            startSync(sync.status?.month ?? null);
-          }}
+          onRetry={retrySync}
         />
 
         {months.error ? (
@@ -445,86 +558,24 @@ export function Ledger() {
               month={overviewMonth}
               overview={overview.data}
               error={overview.error}
-              onRetry={() => {
-                if (ledger.keys) retry([ledger.keys.overview]);
-              }}
-              onSelect={(m) => {
-                selectRange(monthRange(m, today));
-              }}
+              onRetry={retryOverview}
+              onSelect={selectMonth}
             >
-              {accounts.error ? (
-                <InlineError
-                  message={`your accounts did not load: ${accounts.error}`}
-                  onRetry={() => {
-                    retry(['accounts']);
-                  }}
-                />
-              ) : (
-                <AccountsBlock
-                  accounts={accounts.data?.accounts ?? null}
-                  selectedId={accountId}
-                  onSelect={(id) => {
-                    // Replace, not push: the scope is a filter. The range stays as it is.
-                    updateParams({ account: id });
-                  }}
-                  onRename={renameAccount}
-                />
-              )}
+              {accountsBlock}
             </OverviewSection>
 
             <SummarySection
               phrase={phrase}
               summary={summary.data}
-              aside={
-                <div className="flex items-center gap-2">
-                  <MonthPicker
-                    months={monthList}
-                    value={rangeMonth}
-                    anchor={overviewMonth}
-                    onChange={(m) => {
-                      selectRange(monthRange(m, today));
-                    }}
-                  />
-                  <RangePicker
-                    value={range}
-                    today={today}
-                    firstDate={firstDate}
-                    onChange={selectRange}
-                  />
-                </div>
-              }
-              heatmap={
-                <SpendHeatmap
-                  range={range}
-                  data={days.data}
-                  selectedDay={day}
-                  onSelectDay={(d) => {
-                    // A filter: replace, not push. Clicking the picked day again clears it.
-                    updateParams({ day: d === day ? null : d });
-                  }}
-                />
-              }
+              aside={summaryAside}
+              heatmap={heatmap}
               account={selectedAccount}
               loading={summary.loading}
               error={summary.error}
-              onRetry={() => {
-                if (ledger.keys) retry([ledger.keys.summary]);
-              }}
+              onRetry={retrySummary}
               activeGroupId={groupId}
-              onFilterGroup={(id) => {
-                updateParams({ group: groupId === id ? null : id });
-                if (groupId !== id) {
-                  document
-                    .getElementById('transactions')
-                    ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-                }
-              }}
-              onShowUntagged={() => {
-                updateParams({ untagged: '1' });
-                document
-                  .getElementById('transactions')
-                  ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-              }}
+              onFilterGroup={filterGroup}
+              onShowUntagged={showUntagged}
             />
 
             <section

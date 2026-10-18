@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KIND_LABEL, bankFor } from '@/lib/banks';
@@ -28,7 +28,12 @@ interface Props {
  * keys move the selection through all of them in DOM order (roving tabindex). Bank accounts
  * are strips, not cards: they have no physical card, and slim rows keep the column short.
  */
-export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Props) {
+export const AccountsBlock = memo(function AccountsBlock({
+  accounts,
+  selectedId,
+  onSelect,
+  onRename,
+}: Props) {
   const group = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const reduced = useReducedMotion();
@@ -191,7 +196,7 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
       )}
     </div>
   );
-}
+});
 
 function AccountsSkeleton() {
   return (

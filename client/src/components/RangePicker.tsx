@@ -1,6 +1,6 @@
 import { startOfMonth, subMonths } from 'date-fns';
 import { CalendarDays } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -32,7 +32,7 @@ function monthFor(range: DayRange, twoMonths: boolean): Date {
  * The ONE range control. Presets commit at once; a custom range is a draft until "apply", so a
  * half-picked range never refetches. Escape or an outside click drops the draft.
  */
-export function RangePicker({ value, today, firstDate, onChange }: Props) {
+export const RangePicker = memo(function RangePicker({ value, today, firstDate, onChange }: Props) {
   const twoMonths = useMediaQuery('(min-width: 640px)');
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(undefined);
@@ -155,4 +155,4 @@ export function RangePicker({ value, today, firstDate, onChange }: Props) {
       </PopoverContent>
     </Popover>
   );
-}
+});

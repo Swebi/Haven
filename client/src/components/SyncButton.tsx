@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Check, ChevronDown, RefreshCw } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,13 @@ interface Props {
  * Split pill: the main half syncs new emails since the last run; the chevron opens a
  * menu to rescan one specific month.
  */
-export function SyncButton({ status, running, succeeded, disabled, onSync }: Props) {
+export const SyncButton = memo(function SyncButton({
+  status,
+  running,
+  succeeded,
+  disabled,
+  onSync,
+}: Props) {
   const label = running
     ? status?.state === 'active'
       ? `syncing${status.month ? ' ' + formatMonthShort(status.month) : ''}`
@@ -116,4 +123,4 @@ export function SyncButton({ status, running, succeeded, disabled, onSync }: Pro
       </DropdownMenu>
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { memo, Component, Suspense, type ReactNode } from 'react';
 import { formatAmount, formatMonthShort } from '@/lib/format';
 import type { CashflowMonth, Overview } from '@/lib/types';
 import { SectionLabel } from './SectionLabel';
@@ -6,8 +6,7 @@ import { Skeleton } from './Skeleton';
 import { StatRow } from './StatRow';
 import { InlineError } from './SummarySection';
 
-// echarts is large: the chart chunk loads after the first paint, behind a skeleton.
-const OverviewChart = lazy(() => import('./OverviewChart'));
+import { OverviewChart } from './lazy-chunks';
 
 interface Props {
   /** The range's month (chart highlight and stat row); see Ledger. */
@@ -28,7 +27,14 @@ const isZero = (amount: string) => /^-?0+(\.0+)?$/.test(amount);
  * month as the range. "out" comes from the API's one cash-flow function, the same definition as
  * the summary's "spent".
  */
-export function OverviewSection({ month, overview, error, onRetry, onSelect, children }: Props) {
+export const OverviewSection = memo(function OverviewSection({
+  month,
+  overview,
+  error,
+  onRetry,
+  onSelect,
+  children,
+}: Props) {
   const window = overview?.window ?? null;
   const inWindow = window?.some((m) => m.month === month) ?? false;
   // A month inside the window already has its row (the same computation), so the line moves
@@ -91,7 +97,7 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
       </div>
     </section>
   );
-}
+});
 
 /** A failed chart chunk (offline, a new deploy) must not take the ledger down with it. */
 class ChartBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

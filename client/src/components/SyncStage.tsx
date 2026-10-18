@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -26,7 +26,13 @@ interface Props {
  * starts, shows real progress and a rotating joke, then closes itself after the result.
  * Syncing is a background job: nothing here ever blocks the page.
  */
-export function SyncStage({ running, progress, outcome, stats, onRetry }: Props) {
+export const SyncStage = memo(function SyncStage({
+  running,
+  progress,
+  outcome,
+  stats,
+  onRetry,
+}: Props) {
   const reduced = useReducedMotion();
   const open = running || outcome !== null;
   const fade = reduced ? 0 : DURATION.base;
@@ -69,7 +75,7 @@ export function SyncStage({ running, progress, outcome, stats, onRetry }: Props)
     </AnimatePresence>,
     document.body,
   );
-}
+});
 
 function StatusLine({
   running,

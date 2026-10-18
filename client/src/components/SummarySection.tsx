@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useId, useState, type ReactNode } from 'react';
+import { memo, useId, useState, type ReactNode } from 'react';
 import { bankFor } from '@/lib/banks';
 import { formatAmount } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
@@ -44,7 +44,7 @@ function share(amount: string, max: string): number {
   return m > 0 ? Math.min(1, Math.max(0.005, Number(amount) / m)) : 0;
 }
 
-export function SummarySection({
+export const SummarySection = memo(function SummarySection({
   phrase,
   summary,
   aside,
@@ -177,7 +177,7 @@ export function SummarySection({
       )}
     </section>
   );
-}
+});
 
 function Bar({ ratio, tone }: { ratio: number; tone: 'ink' | 'muted' }) {
   return (

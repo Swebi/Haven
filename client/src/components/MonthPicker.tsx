@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Fragment } from 'react';
+import { memo, Fragment } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenuContent,
@@ -31,7 +31,7 @@ interface Props {
  * range they step from the month it ends in, and "next" can land on that month itself.
  * Neighbours are found by order, not by position in the list.
  */
-export function MonthPicker({ months, value, anchor, onChange }: Props) {
+export const MonthPicker = memo(function MonthPicker({ months, value, anchor, onChange }: Props) {
   const older = months.find((m) => m.month < anchor);
   const newer = months
     .filter((m) => (value === null ? m.month >= anchor : m.month > anchor))
@@ -109,4 +109,4 @@ export function MonthPicker({ months, value, anchor, onChange }: Props) {
       </Button>
     </div>
   );
-}
+});

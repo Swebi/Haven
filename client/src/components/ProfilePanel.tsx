@@ -1,5 +1,5 @@
 import { LogOut } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Avatar, type AvatarExpression } from '@/components/Avatar';
 import { Dot } from '@/components/Dot';
 import { Button } from '@/components/ui/button';
@@ -42,7 +42,7 @@ interface Props {
  * The avatar button and the profile panel it opens (popover on desktop, bottom drawer on
  * mobile). The panel owns the Gmail connection UI: status, connect, reconnect, disconnect.
  */
-export function ProfilePanel({
+export const ProfilePanel = memo(function ProfilePanel({
   google,
   syncing,
   celebrating,
@@ -126,7 +126,7 @@ export function ProfilePanel({
       />
     </>
   );
-}
+});
 
 function PanelBody({
   email,

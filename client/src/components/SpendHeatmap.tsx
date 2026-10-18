@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { addDays, formatDayLong, formatDayShort, inRange, type DayRange } from '@/lib/day';
 import { formatRupeesShort, plural } from '@/lib/format';
@@ -63,7 +63,12 @@ function ariaLabel(day: HeatDay, metric: HeatMetric): string {
  * non-zero days (lib/heatmap.ts), so one huge purchase never flattens the rest. In "spent" the
  * days add up to the hero above; in "payments" to the transactions header's "N payments".
  */
-export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
+export const SpendHeatmap = memo(function SpendHeatmap({
+  range,
+  data,
+  selectedDay,
+  onSelectDay,
+}: Props) {
   const reduced = useReducedMotion();
   const [metric, setMetricState] = useState<HeatMetric>(readMetric);
   function setMetric(next: HeatMetric) {
@@ -233,7 +238,7 @@ export function SpendHeatmap({ range, data, selectedDay, onSelectDay }: Props) {
       <MetricSwitch metric={metric} onChange={setMetric} />
     </div>
   );
-}
+});
 
 type CellRenderer = (day: HeatDay | null, index: number) => React.ReactNode;
 

@@ -138,7 +138,13 @@ async function main(): Promise<void> {
   await prisma.vendorRule.createMany({
     data: vendors
       .filter((v) => ruled.has(v.merchantKey))
-      .map((v) => ({ userId: user.id, merchantKey: v.merchantKey, categoryId: v.debitCat })),
+      // Distinct times, so "recent" categories (rules by updatedAt) come out the same every run.
+      .map((v, i) => ({
+        userId: user.id,
+        merchantKey: v.merchantKey,
+        categoryId: v.debitCat,
+        updatedAt: new Date(Date.UTC(2026, 0, 1) + i * 1000),
+      })),
     skipDuplicates: true,
   });
 

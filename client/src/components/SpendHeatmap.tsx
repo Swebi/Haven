@@ -287,9 +287,9 @@ function WeeksGrid({
       <div
         className="grid w-max gap-1.5"
         style={{
-          // Cells are exactly the month grid's size, so the heatmap never changes size; long
-          // ranges scroll sideways.
-          gridTemplateColumns: `1.75rem repeat(${String(grid.lines.length)}, calc((100cqw - 1.75rem - 2.625rem) / 7))`,
+          // Sized so seven rows are no taller than a five-week month grid (whose cells share the
+          // column's width), so the heatmap never grows; long ranges scroll sideways.
+          gridTemplateColumns: `1.75rem repeat(${String(grid.lines.length)}, calc((100cqw - 4.375rem) * 5 / 49 - 0.2rem))`,
           gridTemplateRows: 'auto repeat(7, auto)',
         }}
       >

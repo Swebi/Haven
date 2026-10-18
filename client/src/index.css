@@ -29,6 +29,12 @@
      ink, never red, because there is one accent. */
   --chart-in: var(--brand);
   --chart-out: #3a352c;
+  /* Spend heatmap (SpendHeatmap.tsx): one sage ramp, levels 1-4 are quantiles of the range's
+     non-zero days. Level 0 is a hairline outline with no fill. Solid mixes, never a gradient. */
+  --heat-1: color-mix(in srgb, var(--brand) 20%, var(--background));
+  --heat-2: color-mix(in srgb, var(--brand) 42%, var(--background));
+  --heat-3: color-mix(in srgb, var(--brand) 68%, var(--background));
+  --heat-4: var(--brand);
   /* The rupee sign in the big total: ink mixed 55% into the background. */
   --currency: color-mix(in srgb, var(--foreground) 55%, var(--background));
 
@@ -84,6 +90,10 @@
   --neutral-dot: #6b665d;
   --danger: #e07a62;
   --chart-out: #c9c4b8;
+  --heat-1: color-mix(in srgb, var(--brand) 22%, var(--background));
+  --heat-2: color-mix(in srgb, var(--brand) 42%, var(--background));
+  --heat-3: color-mix(in srgb, var(--brand) 66%, var(--background));
+  --heat-4: var(--brand);
   --currency: var(--muted-foreground);
 
   --card: #12110f;
@@ -121,6 +131,10 @@
   --color-currency: var(--currency);
   --color-chart-in: var(--chart-in);
   --color-chart-out: var(--chart-out);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

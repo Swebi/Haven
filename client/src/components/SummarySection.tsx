@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
 import { bankFor } from '@/lib/banks';
-import { formatAmount, formatMonth } from '@/lib/format';
+import { formatAmount } from '@/lib/format';
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import type { AccountRef, Summary, SummaryGroup } from '@/lib/types';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -14,11 +14,13 @@ import { SectionLabel } from './SectionLabel';
 import { SummarySkeleton } from './Skeleton';
 
 interface Props {
-  /** The selected month. The numbers come from `summary.month`, which trails it while loading. */
-  month: string;
+  /** The selected range in a sentence ("in oct 2026", "on 14 oct"), for empty and error lines. */
+  phrase: string;
   summary: Summary | null;
-  /** Right side of the section header: the month picker. */
+  /** Right side of the section header: the range picker. */
   aside: ReactNode;
+  /** The spend heatmap, directly under the spent hero in the left column. */
+  heatmap: ReactNode;
   /** The account or card the ledger is scoped to, or null for all of them. */
   account: AccountRef | null;
   loading: boolean;
@@ -41,9 +43,10 @@ function share(amount: string, max: string): number {
 }
 
 export function SummarySection({
-  month,
+  phrase,
   summary,
   aside,
+  heatmap,
   account,
   loading,
   error,
@@ -64,12 +67,9 @@ export function SummarySection({
       </SectionLabel>
 
       {error ? (
-        <InlineError
-          message={`the summary for ${formatMonth(month).toLowerCase()} did not load: ${error}`}
-          onRetry={onRetry}
-        />
+        <InlineError message={`the summary ${phrase} did not load: ${error}`} onRetry={onRetry} />
       ) : !summary ? (
-        <SummarySkeleton />
+        <SummarySkeleton below={heatmap} />
       ) : (
         <div
           className={cn(
@@ -77,41 +77,45 @@ export function SummarySection({
             loading && 'opacity-60',
           )}
         >
-          <div>
-            {/* The month is in the picker right above; only the scope is added here. */}
-            <p className="label-mono normal-case">
-              spent
-              {account && ` · ${bankFor(account.bank).shortName} ••${account.last4}`}
-            </p>
-            <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[clamp(3rem,5.6vw,6.5rem)]">
-              <span className="text-currency">₹</span>
-              <AmountCountUp amount={summary.total} />
-            </p>
-            {hasMovement && (
-              <button
-                type="button"
-                aria-expanded={movementOpen}
-                onClick={() => {
-                  setMovementOpen((o) => !o);
-                }}
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-4 flex items-center gap-1.5 rounded-sm font-mono text-xs transition-colors outline-none focus-visible:ring-[3px]"
-              >
-                ₹{formatAmount(summary.movedTotal)} moved: transfers, savings, investments
-                <ChevronDown
-                  aria-hidden="true"
-                  className={cn(
-                    'size-3.5 transition-transform duration-200',
-                    movementOpen && 'rotate-180',
-                  )}
-                />
-              </button>
-            )}
+          {/* Left column: the hero, then the heatmap. Anything added later stacks under it. */}
+          <div className="flex min-w-0 flex-col gap-10">
+            <div>
+              {/* The range is in the picker right above; only the scope is added here. */}
+              <p className="label-mono normal-case">
+                spent
+                {account && ` · ${bankFor(account.bank).shortName} ••${account.last4}`}
+              </p>
+              <p className="type-display mt-3 text-[clamp(3.5rem,13vw,8rem)] md:text-[clamp(3rem,5.6vw,6.5rem)]">
+                <span className="text-currency">₹</span>
+                <AmountCountUp amount={summary.total} />
+              </p>
+              {hasMovement && (
+                <button
+                  type="button"
+                  aria-expanded={movementOpen}
+                  onClick={() => {
+                    setMovementOpen((o) => !o);
+                  }}
+                  className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-4 flex items-center gap-1.5 rounded-sm font-mono text-xs transition-colors outline-none focus-visible:ring-[3px]"
+                >
+                  ₹{formatAmount(summary.movedTotal)} moved: transfers, savings, investments
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      'size-3.5 transition-transform duration-200',
+                      movementOpen && 'rotate-180',
+                    )}
+                  />
+                </button>
+              )}
+            </div>
+            {heatmap}
           </div>
 
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={summary.month}
-              className="self-end"
+              key={`${summary.from}/${summary.to}`}
+              className="self-start"
               initial={{ opacity: 0, y: reduced ? 0 : 6 }}
               animate={{
                 opacity: 1,
@@ -122,8 +126,7 @@ export function SummarySection({
             >
               {summary.spend.length === 0 && (untagged?.count ?? 0) === 0 && !hasMovement ? (
                 <p className="text-muted-foreground text-sm">
-                  no debits in {formatMonth(summary.month).toLowerCase()}. pick another month, or
-                  rescan it from the sync menu.
+                  no debits {phrase}. pick another range, or rescan a month from the sync menu.
                 </p>
               ) : (
                 <>

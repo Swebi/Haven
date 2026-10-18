@@ -19,19 +19,23 @@ export function Skeleton({
   );
 }
 
-export function SummarySkeleton() {
+/** `below`: what sits under the hero in the left column (the heatmap, with its own skeleton). */
+export function SummarySkeleton({ below }: { below?: React.ReactNode }) {
   return (
     <div
       className="grid gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16"
       role="status"
       aria-label="loading the summary"
     >
-      <div className="space-y-4">
-        <Skeleton className="h-3 w-40" />
-        <Skeleton className="h-[clamp(3.5rem,13vw,8rem)] w-full max-w-md" index={1} />
-        <Skeleton className="h-3 w-32" index={2} />
+      <div className="flex min-w-0 flex-col gap-10">
+        <div className="space-y-4">
+          <Skeleton className="h-3 w-40" />
+          <Skeleton className="h-[clamp(3.5rem,13vw,8rem)] w-full max-w-md" index={1} />
+          <Skeleton className="h-3 w-32" index={2} />
+        </div>
+        {below}
       </div>
-      <div className="space-y-3 self-end">
+      <div className="space-y-3 self-start">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-4 w-full" index={i + 2} />
         ))}

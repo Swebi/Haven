@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { todayIst } from './day.js';
 
 /** Optional ?accountId= filter. Queries stay scoped by userId, so a foreign id matches nothing. */
 export const accountIdParam = z.string().min(1).max(64).optional();
@@ -17,19 +18,9 @@ export function toDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Haven's calendar. There is no per-user timezone yet; the alerts are Indian. */
-export const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
-
-/** YYYY-MM for today in `timeZone`. */
-export function currentMonth(timeZone = DEFAULT_TIME_ZONE): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-  }).formatToParts(new Date());
-  const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
-  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
-  return `${y}-${m}`;
+/** YYYY-MM for today in IST (the one calendar lives in `day.ts`). */
+export function currentMonth(): string {
+  return todayIst().slice(0, 7);
 }
 
 /** "2026-01" shifted by -1 -> "2025-12". */

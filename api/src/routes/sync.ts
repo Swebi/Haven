@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Job } from 'bullmq';
 import { z } from 'zod';
 import { HttpError } from '../lib/errors.js';
-import { monthParam } from '../lib/month.js';
+import { currentMonth, monthParam } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
 import { aiQueue, aiTagJobId, type AiTagProgress, type AiTagResult } from '../queue/ai-queue.js';
@@ -125,8 +125,6 @@ async function requireHealthyGmail(userId: string): Promise<void> {
     );
   }
 }
-
-const currentMonth = () => new Date().toISOString().slice(0, 7);
 
 const syncBody = z
   .object({

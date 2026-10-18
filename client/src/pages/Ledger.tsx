@@ -6,8 +6,9 @@ import { AccountsBlock } from '@/components/AccountsBlock';
 import { BankMark } from '@/components/BankMark';
 import { Wordmark } from '@/components/Wordmark';
 import { Dot } from '@/components/Dot';
-import { MonthPicker } from '@/components/MonthPicker';
 import { OverviewSection } from '@/components/OverviewSection';
+import { RangePicker } from '@/components/RangePicker';
+import { SpendHeatmap } from '@/components/SpendHeatmap';
 import { ProfilePanel } from '@/components/ProfilePanel';
 import { SectionLabel } from '@/components/SectionLabel';
 import { SummarySkeleton, TransactionsSkeleton } from '@/components/Skeleton';
@@ -26,7 +27,9 @@ import { ApiError, api, errorMessage } from '@/lib/api';
 import { accountLabel, maskLast4 } from '@/lib/banks';
 import { buildCatalog } from '@/lib/categories';
 import { cn } from '@/lib/utils';
-import { currentMonth, formatMonth, formatVendor, isMonth, plural } from '@/lib/format';
+import { formatDayShort, inRange, isDay, todayIst, type DayRange } from '@/lib/day';
+import { currentMonth, formatVendor, plural } from '@/lib/format';
+import { defaultRange, monthRange, rangePhrase, resolveRange } from '@/lib/range';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { X } from 'lucide-react';
 import type {
@@ -35,8 +38,10 @@ import type {
   CategoriesResponse,
   CategoryNode,
   CategoryRef,
+  Counts,
+  DaysResponse,
   GoogleStatus,
-  MonthInfo,
+  MonthsResponse,
   Overview,
   QuipStats,
   Summary,
@@ -68,7 +73,7 @@ export function Ledger() {
   const [celebrating, setCelebrating] = useState(false);
   const reduced = useReducedMotion();
 
-  const months = useApi<{ months: MonthInfo[] }>('/months', metaVersion);
+  const months = useApi<MonthsResponse>('/months', metaVersion);
   const google = useApi<GoogleStatus>('/google/status', metaVersion);
   const categories = useApi<CategoriesResponse>('/categories', metaVersion);
   const accounts = useApi<{ accounts: Account[] }>('/accounts', metaVersion);
@@ -78,12 +83,33 @@ export function Ledger() {
   );
 
   const monthList = useMemo(() => months.data?.months ?? [], [months.data]);
-  // The ONE selected month. It lives in the URL (?month=YYYY-MM) so refresh and back/forward
-  // work. Default: this month, or the newest month with payments if this one has none yet.
-  const urlMonth = params.get('month');
-  const month = isMonth(urlMonth)
-    ? urlMonth
-    : (monthList.find((m) => m.month === currentMonth())?.month ?? monthList[0]?.month ?? null);
+  const firstDate = months.data?.firstDate ?? null;
+  // The ONE selected range, in the URL as ?from=YYYY-MM-DD&to=YYYY-MM-DD (IST days, both
+  // inclusive) so refresh, sharing and back/forward work. Default: what the month picker used to
+  // default to (this month, or the newest month with payments). Bad params fall back to it, `to`
+  // is clamped to today, and an old ?month= link maps to that month. Every section below gets
+  // this one range; none of them does its own date logic.
+  const today = todayIst();
+  const fallback = defaultRange(
+    today,
+    monthList.map((m) => m.month),
+  );
+  const { range, fromLegacyMonth } = resolveRange(params, today, fallback);
+  const rangeQuery = `from=${range.from}&to=${range.to}`;
+  // ?day=YYYY-MM-DD (a heatmap click) narrows the transactions, and their counts, to one day
+  // of the range. It never touches the hero or the category rows. A day outside the range is
+  // ignored (and dropped when the range changes).
+  const dayParam = params.get('day');
+  const day = isDay(dayParam) && inRange(dayParam, range) ? dayParam : null;
+  const dayQuery = day ? `&day=${day}` : '';
+  const phrase = rangePhrase(range, today, firstDate);
+  // What the transactions show: the day when one is picked, else the range.
+  const listPhrase = day ? rangePhrase({ from: day, to: day }, today, firstDate) : phrase;
+  // The default depends on which months have payments, so nothing loads before they do.
+  const ready = months.data !== null;
+  // The overview keeps its own six-month window and its own month (the chart's highlight and
+  // the stat row). It is not bound to the range.
+  const [overviewMonth, setOverviewMonth] = useState(currentMonth);
   const untaggedOnly = params.get('untagged') === '1';
   // ?account=<id> filters the chart, the summary and the list to one account or card.
   const accountId = params.get('account');
@@ -95,43 +121,46 @@ export function Ledger() {
     : undefined;
   const groupQuery = groupId ? `&group=${encodeURIComponent(groupId)}` : '';
   const accountQuery = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
-  // The month list stays unfiltered (the picker shows every month); the header counts follow
-  // the account filter so they match the list they describe.
-  const accountMonths = useApi<{ months: MonthInfo[] }>(
-    accountId ? `/months?accountId=${encodeURIComponent(accountId)}` : null,
+  // The ONLY two counts on the page ("N payments" and "only untagged (N)") both come from this
+  // one /counts answer: every payment in the range (or the picked day; debits and credits,
+  // MOVEMENT included) in the current account scope, and the untagged part of that same set.
+  // One universe, so they can never disagree with each other or with the unfiltered list.
+  const counts = useApi<Counts>(
+    ready ? `/counts?${rangeQuery}${dayQuery}${accountQuery}` : null,
     metaVersion,
   );
-  // The ONLY two counts on the page ("N payments" and "only untagged (N)") both come from this
-  // one /months row: every payment of the month (debits and credits, MOVEMENT included) in the
-  // current account scope, and the untagged part of that same set. One universe, so they
-  // can never disagree with each other or with the unfiltered list.
-  const monthRow = (accountId ? accountMonths.data?.months : monthList)?.find(
-    (m) => m.month === month,
-  );
-  const paymentCount = monthRow?.count ?? 0;
-  const untaggedCount = monthRow?.untagged ?? 0;
+  const paymentCount = counts.data?.count ?? 0;
+  const untaggedCount = counts.data?.untagged ?? 0;
 
-  // The summary keeps its numbers while the next month loads (dimmed, then they roll to the
-  // new values). The list drops its rows when the month changes, so a skeleton shows instead
-  // of another month's payments.
+  // The summary keeps its numbers while the next range loads (dimmed, then they roll to the
+  // new values). The list drops its rows when the range changes, so a skeleton shows instead
+  // of another range's payments.
   const summary = useApi<Summary>(
-    month ? `/summary?month=${month}${accountQuery}` : null,
+    ready ? `/summary?${rangeQuery}${accountQuery}` : null,
     metaVersion,
     'summary',
   );
   // The overview refetches silently (after every tag and every sync): it keeps its data, so
   // nothing blanks, and the chart only changes when the numbers do.
   const overview = useApi<Overview>(
-    month ? `/overview?month=${month}${accountQuery}` : null,
+    `/overview?month=${overviewMonth}${accountQuery}`,
     metaVersion,
     'overview',
   );
+  // The heatmap drops its cells when the range changes (a same-size skeleton shows), and
+  // refetches silently after tags and syncs.
+  const days = useApi<DaysResponse>(
+    ready ? `/days?${rangeQuery}${accountQuery}` : null,
+    metaVersion,
+    `days?${rangeQuery}${accountQuery}`,
+  );
+  const listKey = `${rangeQuery}${dayQuery}`;
   const txns = useApi<{ transactions: Transaction[] }>(
-    month
-      ? `/transactions?month=${month}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}${groupQuery}`
+    ready
+      ? `/transactions?${rangeQuery}${dayQuery}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}${groupQuery}`
       : null,
     txnVersion,
-    month,
+    listKey,
   );
 
   const reloadAll = useCallback(() => {
@@ -139,7 +168,7 @@ export function Ledger() {
     setTxnVersion((v) => v + 1);
   }, []);
 
-  /** Filters replace the history entry; a new month pushes one so back/forward step through. */
+  /** Filters replace the history entry; a new range pushes one so back/forward step through. */
   const updateParams = useCallback(
     (changes: Record<string, string | null>, push = false) => {
       setParams(
@@ -157,12 +186,26 @@ export function Ledger() {
     [setParams],
   );
 
-  const selectMonth = useCallback(
-    (m: string) => {
-      if (m !== month) updateParams({ month: m }, true);
+  /** A new range pushes a history entry, so back/forward step through ranges. */
+  const selectRange = useCallback(
+    (r: DayRange) => {
+      // A picked day outside the new range is dropped.
+      const dropDay = day !== null && !inRange(day, r);
+      updateParams(
+        { from: r.from, to: r.to, month: null, ...(dropDay ? { day: null } : {}) },
+        true,
+      );
     },
-    [month, updateParams],
+    [day, updateParams],
   );
+
+  // An old ?month= link: rewrite it to the equivalent range (replace, so back skips it).
+  useEffect(() => {
+    if (!params.has('month')) return;
+    updateParams(
+      fromLegacyMonth ? { month: null, from: range.from, to: range.to } : { month: null },
+    );
+  }, [params, fromLegacyMonth, range.from, range.to, updateParams]);
 
   // AI tags land in the background after a sync; refetch quietly once they are in.
   const onAiFinished = useCallback(
@@ -179,13 +222,13 @@ export function Ledger() {
         setOutcome({ kind: 'done', stored: s.result.stored });
         watchAiTagging();
         setCelebrating(true);
-        if (s.month && s.result.stored > 0) selectMonth(s.month);
+        if (s.month && s.result.stored > 0) selectRange(monthRange(s.month, todayIst()));
       } else if (s.state === 'failed') {
         setOutcome({ kind: 'failed', error: s.error ?? 'the worker reported no reason.' });
       }
       reloadAll();
     },
-    [reloadAll, selectMonth, watchAiTagging],
+    [reloadAll, selectRange, watchAiTagging],
   );
   const sync = useSync(onSyncFinished);
 
@@ -358,7 +401,7 @@ export function Ledger() {
   const needsReconnect = google.data?.status === 'NEEDS_RECONNECT';
   const stageOpen = !needsReconnect && (busy || outcome !== null);
   const quipStats = useApi<QuipStats>(
-    stageOpen ? `/stats/quips?month=${sync.status?.month ?? month ?? currentMonth()}` : null,
+    stageOpen ? `/stats/quips?month=${sync.status?.month ?? range.to.slice(0, 7)}` : null,
   );
 
   return (
@@ -420,18 +463,18 @@ export function Ledger() {
             <SummarySkeleton />
             <TransactionsSkeleton />
           </div>
-        ) : !month || monthList.length === 0 ? (
+        ) : monthList.length === 0 ? (
           <EmptyLedger google={google.data} syncing={sync.running} onConnect={connectGmail} />
         ) : (
           <>
             <OverviewSection
-              month={month}
+              month={overviewMonth}
               overview={overview.data}
               error={overview.error}
               onRetry={() => {
                 setMetaVersion((v) => v + 1);
               }}
-              onSelect={selectMonth}
+              onSelect={setOverviewMonth}
             >
               {accounts.error ? (
                 <InlineError
@@ -445,7 +488,7 @@ export function Ledger() {
                   accounts={accounts.data?.accounts ?? null}
                   selectedId={accountId}
                   onSelect={(id) => {
-                    // Replace, not push: the scope is a filter. The month stays as it is.
+                    // Replace, not push: the scope is a filter. The range stays as it is.
                     updateParams({ account: id });
                   }}
                   onRename={renameAccount}
@@ -454,9 +497,27 @@ export function Ledger() {
             </OverviewSection>
 
             <SummarySection
-              month={month}
+              phrase={phrase}
               summary={summary.data}
-              aside={<MonthPicker months={monthList} value={month} onChange={selectMonth} />}
+              aside={
+                <RangePicker
+                  value={range}
+                  today={today}
+                  firstDate={firstDate}
+                  onChange={selectRange}
+                />
+              }
+              heatmap={
+                <SpendHeatmap
+                  range={range}
+                  data={days.data}
+                  selectedDay={day}
+                  onSelectDay={(d) => {
+                    // A filter: replace, not push. Clicking the picked day again clears it.
+                    updateParams({ day: d === day ? null : d });
+                  }}
+                />
+              }
               account={selectedAccount}
               loading={summary.loading}
               error={summary.error}
@@ -509,6 +570,22 @@ export function Ledger() {
                         </Button>
                       </span>
                     )}
+                    {day && (
+                      <span className="border-hairline inline-flex h-6 items-center gap-1.5 rounded-full border pr-0.5 pl-2.5 font-mono text-[11px] tabular-nums">
+                        {formatDayShort(day, today)}
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-5"
+                          aria-label="show the whole range"
+                          onClick={() => {
+                            updateParams({ day: null });
+                          }}
+                        >
+                          <X strokeWidth={1.5} />
+                        </Button>
+                      </span>
+                    )}
                     {groupId && (
                       <span className="border-hairline inline-flex h-6 items-center gap-1.5 rounded-full border pr-0.5 pl-2.5 font-mono text-[11px]">
                         <span className="max-w-40 truncate">{groupName ?? 'group'}</span>
@@ -525,7 +602,7 @@ export function Ledger() {
                         </Button>
                       </span>
                     )}
-                    {monthRow && !groupId && (
+                    {counts.data && !groupId && (
                       <span className="label-mono whitespace-nowrap tabular-nums">
                         {plural(paymentCount, 'payment')}
                       </span>
@@ -558,7 +635,7 @@ export function Ledger() {
 
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={month}
+                  key={listKey}
                   initial={{ opacity: 0, y: reduced ? 0 : 6 }}
                   animate={{
                     opacity: 1,
@@ -573,7 +650,7 @@ export function Ledger() {
                 >
                   {txns.error ? (
                     <InlineError
-                      message={`payments for ${formatMonth(month).toLowerCase()} did not load: ${txns.error}`}
+                      message={`payments ${listPhrase} did not load: ${txns.error}`}
                       onRetry={() => {
                         setTxnVersion((v) => v + 1);
                       }}
@@ -585,7 +662,7 @@ export function Ledger() {
                       {untaggedOnly ? (
                         <>
                           <p className="type-subheading text-3xl">
-                            everything in {formatMonth(month).toLowerCase()} is tagged.
+                            everything {listPhrase} is tagged.
                           </p>
                           <Button
                             variant="outline"
@@ -600,8 +677,7 @@ export function Ledger() {
                       ) : groupId ? (
                         <>
                           <p className="type-subheading text-3xl">
-                            nothing in {groupName ?? 'that group'} for{' '}
-                            {formatMonth(month).toLowerCase()}.
+                            nothing in {groupName ?? 'that group'} {listPhrase}.
                           </p>
                           <Button
                             variant="outline"
@@ -615,11 +691,9 @@ export function Ledger() {
                         </>
                       ) : (
                         <>
-                          <p className="type-subheading text-3xl">
-                            no payments in {formatMonth(month).toLowerCase()}.
-                          </p>
+                          <p className="type-subheading text-3xl">no payments {listPhrase}.</p>
                           <p className="text-muted-foreground text-sm">
-                            pick another month, or rescan this one from the sync menu.
+                            pick another range, or rescan a month from the sync menu.
                           </p>
                         </>
                       )}

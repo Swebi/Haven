@@ -1,3 +1,5 @@
+import { istDay, todayIst } from './day';
+
 // Formatting helpers. Amounts arrive as decimal strings and are formatted as strings,
 // never round-tripped through floats.
 
@@ -17,18 +19,14 @@ export function formatRupees(amount: string): string {
   return `₹${formatAmount(amount)}`;
 }
 
+/** "₹1,240" for whole rupees, "₹1,240.50" otherwise (tooltips). */
+export function formatRupeesShort(amount: string): string {
+  return formatRupees(amount).replace(/\.00$/, '');
+}
+
 function monthDate(month: string): Date {
   const [y, m] = month.split('-').map(Number) as [number, number];
   return new Date(Date.UTC(y, m - 1, 1));
-}
-
-/** "2026-10" -> "October 2026" */
-export function formatMonth(month: string): string {
-  return monthDate(month).toLocaleString('en-GB', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 /** "2026-10" -> "Oct 2026" for compact mono chrome. */
@@ -54,8 +52,6 @@ const TIME = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Kolkata',
 });
 
-const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
-
 /**
  * "7:15 pm" in India time (no per-user timezone yet), lowercase like every other label. The time
  * is when Gmail received the alert, which lands within seconds of the payment. Rows imported by
@@ -65,23 +61,13 @@ const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
 export function formatTime(timestamp: string | null | undefined, txnDate: string): string | null {
   if (!timestamp) return null;
   const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime()) || IST_DAY.format(date) !== txnDate) return null;
+  if (Number.isNaN(date.getTime()) || istDay(date) !== txnDate) return null;
   return TIME.format(date).toLowerCase();
 }
 
-/** Haven's calendar: the alerts are Indian, so "this month" is the month in India. */
-const TIME_ZONE = 'Asia/Kolkata';
-
-/** YYYY-MM for the current month in Asia/Kolkata (the same clock the API uses). */
+/** YYYY-MM for the current month in IST (the same clock the API uses; see lib/day.ts). */
 export function currentMonth(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-  }).formatToParts(new Date());
-  const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
-  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
-  return `${y}-${m}`;
+  return todayIst().slice(0, 7);
 }
 
 /** "2026-01" shifted by -1 -> "2025-12". */
@@ -89,10 +75,6 @@ export function shiftMonth(month: string, delta: number): string {
   const d = monthDate(month);
   d.setUTCMonth(d.getUTCMonth() + delta);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-export function isMonth(value: string | null): value is string {
-  return value !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
 /** "2026-07" -> "jul" for chart ticks and quiet captions. */

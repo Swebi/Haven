@@ -106,8 +106,37 @@ export interface SummaryGroup {
   children: SummaryChild[];
 }
 
+export interface MonthsResponse {
+  /** Months with payments, newest first. */
+  months: MonthInfo[];
+  /** The first payment's day (IST), or null with no payments. */
+  firstDate: string | null;
+}
+
+/** The transactions header counts for the range (and day): every payment, and the untagged part. */
+export interface Counts {
+  count: number;
+  untagged: number;
+}
+
+/** One IST day of the heatmap. Sparse on the wire; the client fills empty days. */
+export interface SpendDay {
+  date: string;
+  /** Same definition as the summary's "spent". */
+  spent: string;
+  hasUntagged: boolean;
+}
+
+export interface DaysResponse {
+  from: string;
+  to: string;
+  days: SpendDay[];
+}
+
 export interface Summary {
-  month: string;
+  /** The range the numbers are for (`to` clamped to today). */
+  from: string;
+  to: string;
   /** Spent: EXPENSE categories only. */
   total: string;
   spend: SummaryGroup[];

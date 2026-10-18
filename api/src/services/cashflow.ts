@@ -1,4 +1,5 @@
 import { moneyToString } from '../lib/money.js';
+import { dayRange } from '../lib/day.js';
 import { monthRange, toDateOnly } from '../lib/month.js';
 import { prisma, Prisma } from '../lib/prisma.js';
 
@@ -8,7 +9,7 @@ import { prisma, Prisma } from '../lib/prisma.js';
  *
  * - incoming = CREDIT payments whose category kind is not MOVEMENT (untagged credits count).
  * - outgoing = DEBIT payments whose category kind is not MOVEMENT (untagged debits count).
- *   This is the summary's "spent" total.
+ *   This is the summary's "spent" total (`spentForRange`) and the heatmap's days (`spentByDay`).
  * - net      = incoming - outgoing.
  *
  * MOVEMENT (self transfer, savings, investment, lent, return) is money moved, not earned or
@@ -35,6 +36,27 @@ interface Row {
 }
 
 /**
+ * The payments that count toward in and out: everything in [start, end) (date-only, IST days,
+ * `end` exclusive) for the user and optional account, minus MOVEMENT. A payment's kind is its
+ * group's kind. Untagged payments have no kind and always count. Every query below reads this
+ * one CTE, so the month rows, a range's "spent" and the per-day heatmap can never disagree.
+ */
+function flowsCte(userId: string, start: string, end: string, accountId: string | null) {
+  return Prisma.sql`
+    flows AS (
+      SELECT t."txnDate", t.direction, t.amount, t."categoryId"
+      FROM "Transaction" t
+      LEFT JOIN "Category" c ON c.id = t."categoryId"
+      LEFT JOIN "Category" g ON g.id = c."parentId"
+      WHERE t."userId" = ${userId}
+        AND t."txnDate" >= ${start}::date
+        AND t."txnDate" < ${end}::date
+        AND (${accountId}::text IS NULL OR t."accountId" = ${accountId}::text)
+        AND COALESCE(g.kind, c.kind) IS DISTINCT FROM 'MOVEMENT'::"CategoryKind"
+    )`;
+}
+
+/**
  * One row per calendar month from `from` to `to` (inclusive, YYYY-MM, oldest first),
  * zero-filled for months without payments. One grouped query over generate_series.
  * With `accountId`, only payments from that account or card count.
@@ -52,17 +74,7 @@ export async function cashflowByMonth(
       SELECT m::date AS first_day, (m + interval '1 month')::date AS next_first
       FROM generate_series(${start}::date, ${end}::date - interval '1 day', interval '1 month') AS m
     ),
-    flows AS (
-      SELECT t."txnDate", t.direction, t.amount
-      FROM "Transaction" t
-      LEFT JOIN "Category" c ON c.id = t."categoryId"
-      LEFT JOIN "Category" g ON g.id = c."parentId"
-      WHERE t."userId" = ${userId}
-        AND t."txnDate" >= ${start}::date
-        AND t."txnDate" < ${end}::date
-        AND (${accountId}::text IS NULL OR t."accountId" = ${accountId}::text)
-        AND COALESCE(g.kind, c.kind) IS DISTINCT FROM 'MOVEMENT'::"CategoryKind"
-    )
+    ${flowsCte(userId, start, end, accountId)}
     SELECT to_char(months.first_day, 'YYYY-MM') AS month,
            COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'CREDIT'), 0)::text AS incoming,
            COALESCE(sum(f.amount) FILTER (WHERE f.direction = 'DEBIT'), 0)::text AS outgoing,
@@ -85,6 +97,59 @@ export async function cashflowByMonth(
       outgoingCount: r.outgoing_count,
     };
   });
+}
+
+/**
+ * "Spent" for a range of IST days (`from` and `to` inclusive, YYYY-MM-DD): the summary hero.
+ * Same rows as the month's "out".
+ */
+export async function spentForRange(
+  userId: string,
+  from: string,
+  to: string,
+  accountId: string | null = null,
+): Promise<Prisma.Decimal> {
+  const { gte, lt } = dayRange(from, to);
+  const [row] = await prisma.$queryRaw<{ spent: string }[]>`
+    WITH ${flowsCte(userId, toDateOnly(gte), toDateOnly(lt), accountId)}
+    SELECT COALESCE(sum(amount) FILTER (WHERE direction = 'DEBIT'), 0)::text AS spent
+    FROM flows`;
+  return new Prisma.Decimal(row?.spent ?? 0);
+}
+
+export interface SpentDay {
+  /** YYYY-MM-DD, an IST day. */
+  date: string;
+  /** Same definition as `spentForRange`, so the days of a range add up to its hero. */
+  spent: Prisma.Decimal;
+  /** Any payment that day (either direction) without a category. */
+  hasUntagged: boolean;
+}
+
+/**
+ * "Spent" per IST day of the range, for the heatmap. Sparse: only days with a counted payment
+ * come back; the client fills the rest with zero.
+ */
+export async function spentByDay(
+  userId: string,
+  from: string,
+  to: string,
+  accountId: string | null = null,
+): Promise<SpentDay[]> {
+  const { gte, lt } = dayRange(from, to);
+  const rows = await prisma.$queryRaw<{ date: string; spent: string; has_untagged: boolean }[]>`
+    WITH ${flowsCte(userId, toDateOnly(gte), toDateOnly(lt), accountId)}
+    SELECT to_char("txnDate", 'YYYY-MM-DD') AS date,
+           COALESCE(sum(amount) FILTER (WHERE direction = 'DEBIT'), 0)::text AS spent,
+           bool_or("categoryId" IS NULL) AS has_untagged
+    FROM flows
+    GROUP BY "txnDate"
+    ORDER BY "txnDate"`;
+  return rows.map((r) => ({
+    date: r.date,
+    spent: new Prisma.Decimal(r.spent),
+    hasUntagged: r.has_untagged,
+  }));
 }
 
 /** One month's cash flow (zero-filled). */

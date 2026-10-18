@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { moneyToString } from '../lib/money.js';
-import { accountIdParam, monthParam, monthRange } from '../lib/month.js';
+import { addDays, dayParam, dayRange, dayToDate, rangeQuery } from '../lib/day.js';
+import { accountIdParam, toDateOnly } from '../lib/month.js';
 import { prisma, Prisma } from '../lib/prisma.js';
 import { serializeTransaction, transactionInclude } from '../lib/serialize.js';
 import { notFound } from '../lib/errors.js';
 import { currentUser } from '../middleware/auth.js';
-import { cashflowForMonth } from '../services/cashflow.js';
+import { spentByDay, spentForRange } from '../services/cashflow.js';
 import { tagTransaction } from '../services/tagging.js';
 
 export const dataRouter = Router();
@@ -14,33 +15,48 @@ export const dataRouter = Router();
 dataRouter.get('/months', async (req, res) => {
   const { id: userId } = currentUser(req);
   const accountId = accountIdParam.parse(req.query.accountId) ?? null;
-  const rows = await prisma.$queryRaw<{ month: string; count: number; untagged: number }[]>`
-    SELECT to_char("txnDate", 'YYYY-MM') AS month,
-           count(*)::int AS count,
-           (count(*) FILTER (WHERE "categoryId" IS NULL))::int AS untagged
-    FROM "Transaction"
-    WHERE "userId" = ${userId}
-      AND (${accountId}::text IS NULL OR "accountId" = ${accountId}::text)
-    GROUP BY 1
-    ORDER BY 1 DESC`;
-  res.json({ months: rows });
+  const [rows, first] = await Promise.all([
+    prisma.$queryRaw<{ month: string; count: number; untagged: number }[]>`
+      SELECT to_char("txnDate", 'YYYY-MM') AS month,
+             count(*)::int AS count,
+             (count(*) FILTER (WHERE "categoryId" IS NULL))::int AS untagged
+      FROM "Transaction"
+      WHERE "userId" = ${userId}
+        AND (${accountId}::text IS NULL OR "accountId" = ${accountId}::text)
+      GROUP BY 1
+      ORDER BY 1 DESC`,
+    prisma.transaction.aggregate({
+      where: { userId, ...(accountId ? { accountId } : {}) },
+      _min: { txnDate: true },
+    }),
+  ]);
+  // The first payment's day bounds the range picker ("all time" starts here).
+  const firstDate = first._min.txnDate ? toDateOnly(first._min.txnDate) : null;
+  res.json({ months: rows, firstDate });
 });
 
+/** Optional ?day= inside the range: the heatmap's day filter. A day outside it matches nothing. */
+function txnDateFilter(from: string, to: string, day: string | undefined) {
+  if (day === undefined) return dayRange(from, to);
+  return day >= from && day <= to ? dayToDate(day) : dayRange(day, addDays(day, -1));
+}
+
 const listQuery = z.object({
-  month: monthParam,
   untagged: z.enum(['0', '1']).optional(),
   accountId: accountIdParam,
   /** A group's id: payments tagged with the group or any of its subcategories. */
   group: z.string().min(1).max(64).optional(),
+  day: dayParam.optional(),
 });
 
 dataRouter.get('/transactions', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const { month, untagged, accountId, group } = listQuery.parse(req.query);
+  const { from, to } = rangeQuery.parse(req.query);
+  const { untagged, accountId, group, day } = listQuery.parse(req.query);
   const transactions = await prisma.transaction.findMany({
     where: {
       userId,
-      txnDate: monthRange(month),
+      txnDate: txnDateFilter(from, to, day),
       ...(untagged === '1' ? { categoryId: null } : {}),
       ...(accountId ? { accountId } : {}),
       ...(group ? { category: { OR: [{ id: group }, { parentId: group }] } } : {}),
@@ -49,6 +65,46 @@ dataRouter.get('/transactions', async (req, res) => {
     orderBy: [{ txnDate: 'desc' }, { receivedAt: 'desc' }, { id: 'asc' }],
   });
   res.json({ transactions: transactions.map(serializeTransaction) });
+});
+
+/**
+ * The transactions header counts ("N payments", "only untagged (N)"): every payment in the
+ * range (and day, when one is picked), both directions, MOVEMENT included, and the untagged
+ * part of that same set.
+ */
+dataRouter.get('/counts', async (req, res) => {
+  const { id: userId } = currentUser(req);
+  const { from, to } = rangeQuery.parse(req.query);
+  const { accountId, day } = z
+    .object({ accountId: accountIdParam, day: dayParam.optional() })
+    .parse(req.query);
+  const where = {
+    userId,
+    txnDate: txnDateFilter(from, to, day),
+    ...(accountId ? { accountId } : {}),
+  };
+  const [count, untagged] = await Promise.all([
+    prisma.transaction.count({ where }),
+    prisma.transaction.count({ where: { ...where, categoryId: null } }),
+  ]);
+  res.json({ count, untagged });
+});
+
+/** The heatmap: "spent" per IST day of the range (sparse; the client fills empty days). */
+dataRouter.get('/days', async (req, res) => {
+  const { id: userId } = currentUser(req);
+  const { from, to } = rangeQuery.parse(req.query);
+  const accountId = accountIdParam.parse(req.query.accountId) ?? null;
+  const days = await spentByDay(userId, from, to, accountId);
+  res.json({
+    from,
+    to,
+    days: days.map((d) => ({
+      date: d.date,
+      spent: moneyToString(d.spent),
+      hasUntagged: d.hasUntagged,
+    })),
+  });
 });
 
 /** One row of the summary: a group, with its subcategories broken out. */
@@ -61,20 +117,20 @@ interface Bucket {
 
 dataRouter.get('/summary', async (req, res) => {
   const { id: userId } = currentUser(req);
-  const { month, accountId } = z
-    .object({ month: monthParam, accountId: accountIdParam })
-    .parse(req.query);
+  const { from, to } = rangeQuery.parse(req.query);
+  const accountId = accountIdParam.parse(req.query.accountId) ?? null;
   const zero = new Prisma.Decimal(0);
 
-  // "Spent" is the overview's "out" for the same month, from the same function.
-  const [flow, sums] = await Promise.all([
-    cashflowForMonth(userId, month, accountId),
+  // "Spent" comes from the cash-flow service, the same rows as the overview's "out" and the
+  // heatmap's days.
+  const [spent, sums] = await Promise.all([
+    spentForRange(userId, from, to, accountId),
     prisma.transaction.groupBy({
       by: ['categoryId'],
       where: {
         userId,
         direction: 'DEBIT',
-        txnDate: monthRange(month),
+        txnDate: dayRange(from, to),
         ...(accountId ? { accountId } : {}),
       },
       _sum: { amount: true },
@@ -145,10 +201,11 @@ dataRouter.get('/summary', async (req, res) => {
   const sumOf = (list: Group[]) => list.reduce((acc, g) => acc.plus(g.total), zero);
 
   res.json({
-    month,
+    from,
+    to,
     // Spent = every non-MOVEMENT debit, untagged included, so the total is the full amount
     // even before tagging. Movement is reported next to it, never inside it.
-    total: moneyToString(flow.outgoing),
+    total: moneyToString(spent),
     spend: spend.map(wire),
     movement: movement.map(wire),
     movedTotal: moneyToString(sumOf(movement)),

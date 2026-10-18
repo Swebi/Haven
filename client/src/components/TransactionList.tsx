@@ -116,7 +116,7 @@ export function TransactionList({
 
   return (
     <div className={cn('transition-opacity', dimmed && 'opacity-60')}>
-      <div className="label-mono border-hairline hidden grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] gap-x-6 border-b py-2 md:grid">
+      <div className="label-mono border-hairline hidden grid-cols-[64px_minmax(0,1.9fr)_120px_minmax(0,1fr)] gap-x-6 border-b py-2 md:grid">
         <SortHeader label="date" k="date" sort={sort} onSort={toggleSort} />
         <SortHeader label="vendor" k="vendor" sort={sort} onSort={toggleSort} />
         <SortHeader
@@ -156,7 +156,7 @@ export function TransactionList({
                 transition={{ layout: SPRING }}
                 className={cn(
                   'txn-row border-hairline grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 border-b py-3',
-                  'md:min-h-[58px] md:grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
+                  'md:min-h-[58px] md:grid-cols-[64px_minmax(0,1.9fr)_120px_minmax(0,1fr)] md:py-1.5',
                 )}
               >
                 {washIds.has(t.id) && (

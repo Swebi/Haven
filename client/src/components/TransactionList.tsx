@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { maskLast4 } from '@/lib/banks';
 import { forDirection, type Catalog } from '@/lib/categories';
@@ -6,7 +7,7 @@ import { formatAmount, formatDay, formatTime, formatVendor } from '@/lib/format'
 import { DURATION, EASE_OUT, SPRING } from '@/lib/motion';
 import { suggestCategory } from '@/lib/suggest';
 import type { CategoryNode, CategoryRef, Transaction } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, FOCUS_RING } from '@/lib/utils';
 import { CategoryCombobox } from './CategoryCombobox';
 import { TagSource } from './TagSource';
 import type { NewCategoryInput } from './CreateCategoryForm';
@@ -31,12 +32,38 @@ interface Props {
   onCreateCategory: (input: NewCategoryInput) => Promise<CategoryNode>;
 }
 
+type SortKey = 'date' | 'vendor' | 'amount' | 'category';
+type SortDir = 'asc' | 'desc';
+
+function compareBy(key: SortKey, a: Transaction, b: Transaction): number {
+  switch (key) {
+    case 'date':
+      return (
+        a.txnDate.localeCompare(b.txnDate) || a.receivedAt.localeCompare(b.receivedAt)
+      );
+    case 'vendor':
+      return formatVendor(a.merchant).localeCompare(formatVendor(b.merchant), undefined, {
+        sensitivity: 'base',
+      });
+    case 'amount': {
+      // Exact two-decimal strings: compare as integers of paise, never floats.
+      const x = BigInt(a.amount.replace('.', ''));
+      const y = BigInt(b.amount.replace('.', ''));
+      return x < y ? -1 : x > y ? 1 : 0;
+    }
+    case 'category':
+      return (a.category?.name ?? '').localeCompare(b.category?.name ?? '', undefined, {
+        sensitivity: 'base',
+      });
+  }
+}
+
 /** On first load only the first dozen rows rise in, one after another. */
 const STAGGER_ROWS = 12;
 const STAGGER_SECONDS = 0.035;
 
 export function TransactionList({
-  transactions,
+  transactions: unsorted,
   catalog,
   dimmed,
   collapseTagged,
@@ -45,6 +72,22 @@ export function TransactionList({
   onTag,
   onCreateCategory,
 }: Props) {
+  // null = the API's order (newest first).
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
+  const transactions = useMemo(() => {
+    if (!sort) return unsorted;
+    const sign = sort.dir === 'asc' ? 1 : -1;
+    return [...unsorted].sort((a, b) => {
+      // Untagged rows stay at the bottom of a category sort in either direction.
+      if (sort.key === 'category' && !a.category !== !b.category) return a.category ? -1 : 1;
+      return sign * compareBy(sort.key, a, b);
+    });
+  }, [unsorted, sort]);
+  const toggleSort = (key: SortKey) => {
+    setSort((cur) =>
+      cur?.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' },
+    );
+  };
   const [sheet, setSheet] = useState<{ id: string; query: string } | null>(null);
   const sheetTxn = sheet ? transactions.find((t) => t.id === sheet.id) : undefined;
   // Each payment only sees categories that fit its direction: debits never get Income.
@@ -71,12 +114,11 @@ export function TransactionList({
     <div className={cn('transition-opacity', dimmed && 'opacity-60')}>
       <div
         className="label-mono border-hairline hidden gap-x-6 grid-cols-[96px_minmax(0,1.9fr)_120px_minmax(0,1fr)] border-b py-2 md:grid"
-        aria-hidden="true"
       >
-        <span>date</span>
-        <span>vendor</span>
-        <span className="text-right">amount</span>
-        <span className="pl-2.5">category</span>
+        <SortHeader label="date" k="date" sort={sort} onSort={toggleSort} />
+        <SortHeader label="vendor" k="vendor" sort={sort} onSort={toggleSort} />
+        <SortHeader label="amount" k="amount" sort={sort} onSort={toggleSort} className="justify-end" />
+        <SortHeader label="category" k="category" sort={sort} onSort={toggleSort} className="pl-2.5" />
       </div>
       <ul aria-label="transactions" className="relative">
         <AnimatePresence mode="popLayout">
@@ -196,5 +238,48 @@ export function TransactionList({
         </Suspense>
       )}
     </div>
+  );
+}
+
+function SortHeader({
+  label,
+  k,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string;
+  k: SortKey;
+  sort: { key: SortKey; dir: SortDir } | null;
+  onSort: (key: SortKey) => void;
+  className?: string;
+}) {
+  const active = sort?.key === k ? sort.dir : null;
+  const Arrow = active === 'desc' ? ArrowDownIcon : ArrowUpIcon;
+  return (
+    <span
+      className="flex"
+      role="columnheader"
+      aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onSort(k);
+        }}
+        className={cn(
+          'group flex min-w-0 cursor-pointer items-center gap-1 rounded-sm hover:text-foreground',
+          FOCUS_RING,
+          className,
+        )}
+      >
+        {label}
+        <Arrow
+          size={12}
+          aria-hidden="true"
+          className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        />
+      </button>
+    </span>
   );
 }

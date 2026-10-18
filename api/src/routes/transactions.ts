@@ -44,6 +44,7 @@ function txnDateFilter(from: string, to: string, day: string | undefined) {
 const listQuery = z.object({
   untagged: z.enum(['0', '1']).optional(),
   accountId: accountIdParam,
+  incoming: z.enum(['0', '1']).optional(),
   /** A group's id: payments tagged with the group or any of its subcategories. */
   group: z.string().min(1).max(64).optional(),
   day: dayParam.optional(),
@@ -52,12 +53,13 @@ const listQuery = z.object({
 dataRouter.get('/transactions', async (req, res) => {
   const { id: userId } = currentUser(req);
   const { from, to } = rangeQuery.parse(req.query);
-  const { untagged, accountId, group, day } = listQuery.parse(req.query);
+  const { untagged, incoming, accountId, group, day } = listQuery.parse(req.query);
   const transactions = await prisma.transaction.findMany({
     where: {
       userId,
       txnDate: txnDateFilter(from, to, day),
       ...(untagged === '1' ? { categoryId: null } : {}),
+      ...(incoming === '1' ? { direction: 'CREDIT' as const } : {}),
       ...(accountId ? { accountId } : {}),
       ...(group ? { category: { OR: [{ id: group }, { parentId: group }] } } : {}),
     },
@@ -68,9 +70,9 @@ dataRouter.get('/transactions', async (req, res) => {
 });
 
 /**
- * The transactions header counts ("N payments", "only untagged (N)"): every payment in the
- * range (and day, when one is picked), both directions, MOVEMENT included, and the untagged
- * part of that same set.
+ * The transactions header counts ("N payments", "only untagged (N)", "only incoming (N)"):
+ * every payment in the range (and day, when one is picked), both directions, MOVEMENT
+ * included, and the untagged and the incoming parts of that same set.
  */
 dataRouter.get('/counts', async (req, res) => {
   const { id: userId } = currentUser(req);
@@ -83,11 +85,12 @@ dataRouter.get('/counts', async (req, res) => {
     txnDate: txnDateFilter(from, to, day),
     ...(accountId ? { accountId } : {}),
   };
-  const [count, untagged] = await Promise.all([
+  const [count, untagged, incoming] = await Promise.all([
     prisma.transaction.count({ where }),
     prisma.transaction.count({ where: { ...where, categoryId: null } }),
+    prisma.transaction.count({ where: { ...where, direction: 'CREDIT' } }),
   ]);
-  res.json({ count, untagged });
+  res.json({ count, untagged, incoming });
 });
 
 /** The heatmap: "spent" per IST day of the range (sparse; the client fills empty days). */

@@ -113,10 +113,12 @@ export interface MonthsResponse {
   firstDate: string | null;
 }
 
-/** The transactions header counts for the range (and day): every payment, and the untagged part. */
+/** The transactions header counts for the range (and day): every payment, and its untagged and incoming parts. */
 export interface Counts {
   count: number;
   untagged: number;
+  /** Credits in the same set ("only incoming (N)"). */
+  incoming: number;
 }
 
 /** One IST day of the heatmap. Sparse on the wire; the client fills empty days. */

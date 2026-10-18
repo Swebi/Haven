@@ -111,6 +111,7 @@ export function Ledger() {
   // the stat row). It is not bound to the range.
   const [overviewMonth, setOverviewMonth] = useState(currentMonth);
   const untaggedOnly = params.get('untagged') === '1';
+  const incomingOnly = params.get('incoming') === '1';
   // ?account=<id> filters the chart, the summary and the list to one account or card.
   const accountId = params.get('account');
   const selectedAccount = accounts.data?.accounts.find((a) => a.id === accountId) ?? null;
@@ -121,9 +122,9 @@ export function Ledger() {
     : undefined;
   const groupQuery = groupId ? `&group=${encodeURIComponent(groupId)}` : '';
   const accountQuery = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
-  // The ONLY two counts on the page ("N payments" and "only untagged (N)") both come from this
-  // one /counts answer: every payment in the range (or the picked day; debits and credits,
-  // MOVEMENT included) in the current account scope, and the untagged part of that same set.
+  // The header counts ("N payments", "only untagged (N)", "only incoming (N)") all come from
+  // this one /counts answer: every payment in the range (or the picked day; debits and credits,
+  // MOVEMENT included) in the current account scope, and the untagged and incoming parts of it.
   // One universe, so they can never disagree with each other or with the unfiltered list.
   const counts = useApi<Counts>(
     ready ? `/counts?${rangeQuery}${dayQuery}${accountQuery}` : null,
@@ -131,6 +132,7 @@ export function Ledger() {
   );
   const paymentCount = counts.data?.count ?? 0;
   const untaggedCount = counts.data?.untagged ?? 0;
+  const incomingCount = counts.data?.incoming ?? 0;
 
   // The summary keeps its numbers while the next range loads (dimmed, then they roll to the
   // new values). The list drops its rows when the range changes, so a skeleton shows instead
@@ -157,7 +159,7 @@ export function Ledger() {
   const listKey = `${rangeQuery}${dayQuery}`;
   const txns = useApi<{ transactions: Transaction[] }>(
     ready
-      ? `/transactions?${rangeQuery}${dayQuery}${untaggedOnly ? '&untagged=1' : ''}${accountQuery}${groupQuery}`
+      ? `/transactions?${rangeQuery}${dayQuery}${untaggedOnly ? '&untagged=1' : ''}${incomingOnly ? '&incoming=1' : ''}${accountQuery}${groupQuery}`
       : null,
     txnVersion,
     listKey,
@@ -609,6 +611,24 @@ export function Ledger() {
                     )}
                     {/* Neutral at rest; sage only while the filter is on. Hidden when nothing is
                         untagged (kept while on, so the filter can always be turned off). */}
+                    {(incomingCount > 0 || incomingOnly) && (
+                      <Button
+                        variant={incomingOnly ? 'default' : 'outline'}
+                        size="xs"
+                        className="px-3"
+                        aria-pressed={incomingOnly}
+                        onClick={() => {
+                          updateParams({ incoming: incomingOnly ? null : '1' });
+                        }}
+                      >
+                        only incoming{' '}
+                        <span
+                          className={cn('tabular-nums', !incomingOnly && 'text-muted-foreground')}
+                        >
+                          ({incomingCount})
+                        </span>
+                      </Button>
+                    )}
                     {(untaggedCount > 0 || untaggedOnly) && (
                       <Button
                         variant={untaggedOnly ? 'default' : 'outline'}

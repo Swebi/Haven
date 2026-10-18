@@ -356,6 +356,7 @@ export function Ledger() {
               google={google.data}
               syncing={sync.running}
               celebrating={celebrating}
+              failed={outcome?.kind === 'failed'}
               onConnect={connectGmail}
               onDisconnect={disconnectGmail}
             />

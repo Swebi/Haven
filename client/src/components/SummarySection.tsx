@@ -117,7 +117,7 @@ export function SummarySection({
               {summary.spend.length === 0 && (untagged?.count ?? 0) === 0 && !hasMovement ? (
                 <p className="text-muted-foreground text-sm">
                   no debits in {formatMonth(summary.month).toLowerCase()}. pick another month, or
-                  rescan this one from the sync menu.
+                  rescan it from the sync menu.
                 </p>
               ) : (
                 <>

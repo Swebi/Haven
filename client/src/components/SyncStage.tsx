@@ -1,28 +1,20 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { DURATION, EASE_OUT } from '@/lib/motion';
 import { QUIP_INTERVAL_MS, QuipDeck } from '@/lib/quips';
-import type { QuipStats, RelinkProgress, SyncProgress } from '@/lib/types';
+import type { QuipStats, SyncProgress } from '@/lib/types';
 import { CountUp } from './CountUp';
 import { SyncMark } from './SyncMark';
 
-export type SyncOutcome =
-  | { kind: 'done'; stored: number }
-  | { kind: 'relinked'; result: RelinkProgress }
-  | { kind: 'failed'; error: string };
-
-/** "sync" imports new emails (with jokes); "relink" rescans old ones for cards (counts only). */
-export type StageMode = 'sync' | 'relink';
+export type SyncOutcome = { kind: 'done'; stored: number } | { kind: 'failed'; error: string };
 
 interface Props {
-  mode: StageMode;
   /** A sync job is waiting or running. */
   running: boolean;
   progress: SyncProgress | null;
-  /** Counts from the relink job, in relink mode. */
-  relinkProgress: RelinkProgress | null;
   /** How the last sync ended, while that result is still on screen. */
   outcome: SyncOutcome | null;
   stats: QuipStats | null;
@@ -30,42 +22,33 @@ interface Props {
 }
 
 /**
- * A non-blocking panel at the top of the content area, under the navbar. It opens with a height animation when a sync
+ * A small popup pinned to the bottom right of the screen, so it never shifts the layout. It fades in when a sync
  * starts, shows real progress and a rotating joke, then closes itself after the result.
  * Syncing is a background job: nothing here ever blocks the page.
  */
-export function SyncStage({
-  mode,
-  running,
-  progress,
-  relinkProgress,
-  outcome,
-  stats,
-  onRetry,
-}: Props) {
+export function SyncStage({ running, progress, outcome, stats, onRetry }: Props) {
   const reduced = useReducedMotion();
   const open = running || outcome !== null;
   const fade = reduced ? 0 : DURATION.base;
 
-  return (
+  // Portalled to the body: a transformed ancestor would otherwise pin it somewhere else.
+  return createPortal(
     <AnimatePresence initial={false}>
       {open && (
         <motion.section
           key="stage"
           aria-label="sync"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: reduced ? 0 : DURATION.slow, ease: EASE_OUT }}
-          className="overflow-hidden"
+          initial={{ opacity: 0, y: reduced ? 0 : 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: reduced ? 0 : 12 }}
+          transition={{ duration: reduced ? 0 : DURATION.base, ease: EASE_OUT }}
+          className="border-hairline bg-popover fixed right-4 bottom-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-2xl border p-6 sm:right-6 sm:bottom-6"
         >
-          <div className="border-hairline flex flex-col items-center gap-5 border-y px-2 py-8 text-center sm:flex-row sm:gap-8 sm:px-6 sm:text-left">
+          <div className="flex items-start gap-5">
             <SyncMark settled={outcome !== null} />
-            <div className="w-full max-w-xl min-w-0 space-y-4">
+            <div className="min-w-0 flex-1 space-y-4">
               {outcome?.kind === 'failed' ? (
-                <FailedBody mode={mode} error={outcome.error} onRetry={onRetry} />
-              ) : mode === 'relink' ? (
-                <RelinkBody running={running} progress={relinkProgress} outcome={outcome} />
+                <FailedBody error={outcome.error} onRetry={onRetry} />
               ) : (
                 <>
                   <StatusLine running={running} progress={progress} outcome={outcome} />
@@ -76,18 +59,15 @@ export function SyncStage({
                   >
                     <span />
                   </div>
-                  {outcome === null ? (
-                    <QuipLine stats={stats} fade={fade} />
-                  ) : (
-                    <div className="h-12" aria-hidden="true" />
-                  )}
+                  {outcome === null && <QuipLine stats={stats} fade={fade} />}
                 </>
               )}
             </div>
           </div>
         </motion.section>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -151,7 +131,7 @@ function QuipLine({ stats, fade }: { stats: QuipStats | null; fade: number }) {
   }, [deck]);
 
   return (
-    <div className="relative h-12" aria-hidden="true">
+    <div className="relative h-10" aria-hidden="true">
       <AnimatePresence initial={false}>
         <motion.p
           key={line}
@@ -168,83 +148,10 @@ function QuipLine({ stats, fade }: { stats: QuipStats | null; fade: number }) {
   );
 }
 
-/**
- * The rescan for cards: real counts and nothing else (the jokes belong to normal syncs).
- * Ends with the report: how many were linked and how many emails carry no last 4.
- */
-function RelinkBody({
-  running,
-  progress,
-  outcome,
-}: {
-  running: boolean;
-  progress: RelinkProgress | null;
-  outcome: SyncOutcome | null;
-}) {
-  const done = outcome?.kind === 'relinked' ? outcome.result : null;
-  const counts = done ?? progress;
-  let status: React.ReactNode;
-  if (done && done.total === 0) {
-    status = 'every payment already has its account or card.';
-  } else if (done) {
-    status = 'rescan finished.';
-  } else if (!running || !counts) {
-    status = 'finding payments without an account or card…';
-  } else {
-    status = (
-      <>
-        rescanning old emails · <CountUp value={counts.scanned} /> of{' '}
-        <CountUp value={counts.total} />
-      </>
-    );
-  }
-
-  return (
-    <>
-      <p className="text-foreground font-mono text-xs lowercase" role="status" aria-live="polite">
-        {status}
-      </p>
-      <div
-        className="indeterminate-bar"
-        data-settled={done !== null || undefined}
-        aria-hidden="true"
-      >
-        <span />
-      </div>
-      <p className="text-muted-foreground min-h-12 font-mono text-xs lowercase tabular-nums">
-        {counts && counts.total > 0 && (
-          <>
-            scanned <CountUp value={counts.scanned} /> · linked <CountUp value={counts.linked} /> ·
-            unlinked <CountUp value={counts.unlinked} />
-            {done && done.unlinked > 0 && (
-              <span className="mt-1 block normal-case">
-                {done.unlinked === 1 ? 'that email does' : 'those emails do'} not carry the last 4
-                digits of an account or card, so {done.unlinked === 1 ? 'it stays' : 'they stay'}{' '}
-                unlinked.
-              </span>
-            )}
-          </>
-        )}
-      </p>
-    </>
-  );
-}
-
-function FailedBody({
-  mode,
-  error,
-  onRetry,
-}: {
-  mode: StageMode;
-  error: string;
-  onRetry: () => void;
-}) {
+function FailedBody({ error, onRetry }: { error: string; onRetry: () => void }) {
   return (
     <div className="space-y-3" role="alert">
-      <p className="text-sm">
-        {mode === 'relink' ? 'the rescan' : 'the sync'} stopped before it finished. press retry to
-        run it again.
-      </p>
+      <p className="text-sm">the sync stopped before it finished. press retry to run it again.</p>
       <p className="text-muted-foreground font-mono text-xs">{error}</p>
       <Button size="sm" variant="outline" onClick={onRetry}>
         retry

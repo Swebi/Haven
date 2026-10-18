@@ -54,7 +54,7 @@ export function OverviewSection({ month, overview, error, onRetry, onSelect, chi
             <InlineError message={`the overview did not load: ${error}`} onRetry={onRetry} />
           </div>
         ) : (
-          <div className="md:border-hairline flex min-w-0 flex-col md:border-l md:pl-8">
+          <div className="md:border-hairline flex min-w-0 flex-col md:border-l md:pb-6 md:pl-8">
             {empty ? (
               <p className="text-muted-foreground flex h-56 items-center font-mono text-xs sm:h-64">
                 no payments yet. sync to pull your emails.

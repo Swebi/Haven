@@ -186,7 +186,7 @@ export function AccountsBlock({ accounts, selectedId, onSelect, onRename }: Prop
 
       {accounts.length === 0 && (
         <p className="text-muted-foreground mt-3 font-mono text-[11px]">
-          no accounts or cards linked yet. rescan old emails from the sync menu to link them.
+          no accounts or cards linked yet. they appear once a sync finds them.
         </p>
       )}
     </div>

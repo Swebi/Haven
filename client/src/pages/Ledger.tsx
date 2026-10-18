@@ -11,7 +11,7 @@ import { OverviewSection } from '@/components/OverviewSection';
 import { ProfilePanel } from '@/components/ProfilePanel';
 import { SectionLabel } from '@/components/SectionLabel';
 import { SummarySkeleton, TransactionsSkeleton } from '@/components/Skeleton';
-import { SyncStage, type StageMode, type SyncOutcome } from '@/components/SyncStage';
+import { SyncStage, type SyncOutcome } from '@/components/SyncStage';
 import { InlineError, SummarySection } from '@/components/SummarySection';
 import { SyncButton } from '@/components/SyncButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -20,7 +20,6 @@ import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
 import { useApi } from '@/hooks/useApi';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { useRelink } from '@/hooks/useRelink';
 import { useSync } from '@/hooks/useSync';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { accountLabel, maskLast4 } from '@/lib/banks';
@@ -38,7 +37,6 @@ import type {
   MonthInfo,
   Overview,
   QuipStats,
-  RelinkStatus,
   Summary,
   SyncStatus,
   Transaction,
@@ -61,8 +59,6 @@ export function Ledger() {
   const [txnVersion, setTxnVersion] = useState(0);
   // How the last sync ended. The sync stage shows it, then closes itself.
   const [outcome, setOutcome] = useState<SyncOutcome | null>(null);
-  // Which job the stage is showing: a normal sync (with jokes) or the rescan for cards.
-  const [stageMode, setStageMode] = useState<StageMode>('sync');
   const [wash, setWash] = useState<{ ids: ReadonlySet<string>; n: number }>({
     ids: new Set(),
     n: 0,
@@ -175,31 +171,15 @@ export function Ledger() {
   );
   const sync = useSync(onSyncFinished);
 
-  const onRelinkFinished = useCallback(
-    (s: RelinkStatus) => {
-      if (s.state === 'completed' && s.result) {
-        setOutcome({ kind: 'relinked', result: s.result });
-      } else if (s.state === 'failed') {
-        setOutcome({ kind: 'failed', error: s.error ?? 'the worker reported no reason.' });
-      }
-      reloadAll();
-    },
-    [reloadAll],
-  );
-  const relink = useRelink(onRelinkFinished);
-  const busy = sync.running || relink.running;
+  const busy = sync.running;
 
   // A finished sync stays on screen for a beat, then the stage closes. A failure stays
   // until the user retries.
-  // The rescan report stays longer so its counts can be read.
   useEffect(() => {
-    if (outcome?.kind !== 'done' && outcome?.kind !== 'relinked') return;
-    const id = setTimeout(
-      () => {
-        setOutcome(null);
-      },
-      outcome.kind === 'done' ? 1600 : 8000,
-    );
+    if (outcome?.kind !== 'done') return;
+    const id = setTimeout(() => {
+      setOutcome(null);
+    }, 1600);
     return () => {
       clearTimeout(id);
     };
@@ -259,15 +239,6 @@ export function Ledger() {
     }
   }
 
-  function startRelink() {
-    setOutcome(null);
-    setStageMode('relink');
-    relink.start().catch((err: unknown) => {
-      toast.error('the rescan did not start', { description: errorMessage(err) });
-      if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
-    });
-  }
-
   async function renameAccount(id: string, nickname: string | null) {
     await api(`/accounts/${id}`, { method: 'PATCH', body: { nickname } });
     setMetaVersion((v) => v + 1);
@@ -275,7 +246,6 @@ export function Ledger() {
 
   function startSync(target: string | null) {
     setOutcome(null);
-    setStageMode('sync');
     sync.start(target).catch((err: unknown) => {
       toast.error('sync did not start', { description: errorMessage(err) });
       if (err instanceof ApiError && err.code === 'needs_reconnect') setMetaVersion((v) => v + 1);
@@ -364,12 +334,8 @@ export function Ledger() {
   // The stage never shows when Gmail needs reconnecting: the banner carries that.
   const needsReconnect = google.data?.status === 'NEEDS_RECONNECT';
   const stageOpen = !needsReconnect && (busy || outcome !== null);
-  // A rescan that was already running on page load still shows as a rescan.
-  const mode: StageMode = relink.running && !sync.running ? 'relink' : stageMode;
   const quipStats = useApi<QuipStats>(
-    stageOpen && mode === 'sync'
-      ? `/stats/quips?month=${sync.status?.month ?? month ?? currentMonth()}`
-      : null,
+    stageOpen ? `/stats/quips?month=${sync.status?.month ?? month ?? currentMonth()}` : null,
   );
 
   return (
@@ -381,11 +347,9 @@ export function Ledger() {
             <SyncButton
               status={sync.status}
               running={busy}
-              relinking={relink.running}
-              succeeded={outcome?.kind === 'done' || outcome?.kind === 'relinked'}
+              succeeded={outcome?.kind === 'done'}
               disabled={!connected}
               onSync={startSync}
-              onRelink={startRelink}
             />
             <ThemeToggle />
             <ProfilePanel
@@ -416,15 +380,12 @@ export function Ledger() {
 
       <main className="mx-auto max-w-6xl space-y-14 px-4 pt-5 pb-24 sm:px-8">
         <SyncStage
-          mode={mode}
-          running={stageOpen && (mode === 'relink' ? relink.running : sync.running)}
+          running={stageOpen && sync.running}
           progress={sync.status?.progress ?? null}
-          relinkProgress={relink.status?.progress ?? null}
           outcome={stageOpen ? outcome : null}
           stats={quipStats.data}
           onRetry={() => {
-            if (mode === 'relink') startRelink();
-            else startSync(sync.status?.month ?? null);
+            startSync(sync.status?.month ?? null);
           }}
         />
 

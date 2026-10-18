@@ -20,32 +20,19 @@ interface Props {
   /** The last sync just finished well: the icon shows a check for a moment. */
   succeeded: boolean;
   disabled: boolean;
-  /** The rescan for cards is running (it shares the pill with syncs). */
-  relinking: boolean;
   onSync: (month: string | null) => void;
-  onRelink: () => void;
 }
 
 /**
  * Split pill: the main half syncs new emails since the last run; the chevron opens a
  * menu to rescan one specific month.
  */
-export function SyncButton({
-  status,
-  running,
-  succeeded,
-  disabled,
-  relinking,
-  onSync,
-  onRelink,
-}: Props) {
-  const label = relinking
-    ? 'rescanning…'
-    : running
-      ? status?.state === 'active'
-        ? `syncing${status.month ? ' ' + formatMonthShort(status.month) : ''}`
-        : 'queued…'
-      : 'sync';
+export function SyncButton({ status, running, succeeded, disabled, onSync }: Props) {
+  const label = running
+    ? status?.state === 'active'
+      ? `syncing${status.month ? ' ' + formatMonthShort(status.month) : ''}`
+      : 'queued…'
+    : 'sync';
 
   return (
     <div
@@ -111,9 +98,6 @@ export function SyncButton({
             }}
           >
             new emails since last sync
-          </DropdownMenuItem>
-          <DropdownMenuItem className="font-mono text-xs" onSelect={onRelink}>
-            rescan old emails for cards
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="label-mono">rescan one month</DropdownMenuLabel>

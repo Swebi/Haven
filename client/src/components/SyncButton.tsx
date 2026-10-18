@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Check, ChevronDown, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, RefreshCw } from '@/components/icons/lucide';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import {

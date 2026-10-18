@@ -51,7 +51,7 @@ import {
   resolveRange,
 } from '@/lib/range';
 import { DURATION, EASE_OUT } from '@/lib/motion';
-import { X } from 'lucide-react';
+import { X } from '@/components/icons/lucide';
 import type {
   AiTagStatus,
   CategoryNode,

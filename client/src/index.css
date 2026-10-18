@@ -4,6 +4,30 @@
 @import '@fontsource-variable/schibsted-grotesk/wght.css';
 @import '@fontsource-variable/geist-mono/wght.css';
 
+/* Metric-matched fallbacks, so text does not move when the web fonts arrive (they swap in).
+   Size and vertical metrics are measured from the font files (Schibsted Grotesk over Arial,
+   Geist Mono over Courier New; see docs/performance). Limited to Latin-1, which both web fonts
+   cover completely: once they load, these faces draw nothing, and any character outside
+   Latin-1 (the rupee sign, for one) falls back exactly as before. */
+@font-face {
+  font-family: 'Schibsted Grotesk Fallback';
+  src: local('Arial'), local('ArialMT');
+  size-adjust: 101.57%;
+  ascent-override: 96.14%;
+  descent-override: 25.38%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+@font-face {
+  font-family: 'Geist Mono Fallback';
+  src: local('Courier New'), local('CourierNewPSMT');
+  size-adjust: 99.98%;
+  ascent-override: 100.52%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
@@ -105,13 +129,13 @@
 @theme {
   /* The ONE place the display/body family is named. Swap it here (and the import above). */
   --font-grotesk:
-    'Schibsted Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Schibsted Grotesk Variable', 'Schibsted Grotesk Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   --font-sans: var(--font-grotesk);
   --font-display: var(--font-grotesk);
   /* Motion: the one ease-out curve. Durations are 120 / 200 / 320 ms (duration-120 etc.). */
   --ease-haven: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono Fallback', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 @theme inline {

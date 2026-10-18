@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from '@/components/icons/lucide';
 import { memo, Fragment } from 'react';
 import { Button } from '@/components/ui/button';
 import {

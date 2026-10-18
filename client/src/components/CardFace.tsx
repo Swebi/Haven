@@ -1,4 +1,4 @@
-import { Info, Undo2 } from 'lucide-react';
+import { Info, Undo2 } from '@/components/icons/lucide';
 import {
   motion,
   useMotionTemplate,

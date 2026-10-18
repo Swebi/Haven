@@ -1,9 +1,9 @@
 import { startOfMonth, subMonths } from 'date-fns';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays } from '@/components/icons/lucide';
 import { memo, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
+import { Calendar } from '@/components/lazy-chunks';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { fromLocalDate, toLocalDate, type DayRange } from '@/lib/day';

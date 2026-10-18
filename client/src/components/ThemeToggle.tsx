@@ -1,4 +1,4 @@
-import { Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from '@/components/icons/lucide';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/context/theme-context';
 

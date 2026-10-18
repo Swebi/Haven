@@ -1,4 +1,6 @@
-import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
+// HAVEN: canvas only. Haven's chart never asks for the SVG renderer, and registering it put
+// ~half of zrender's SVG painter in the chart chunk. Re-add SVGRenderer here to use `renderer="svg"`.
+import { CanvasRenderer } from 'echarts/renderers';
 import type { ComponentType, ReactNode } from 'react';
 import * as echarts from 'echarts/core';
 
@@ -13,7 +15,7 @@ export const DEFAULT_ECHARTS_RENDERER = ECHARTS_RENDERERS.canvas;
 
 // Renderer registration is shared by every modular ECharts chart. Individual
 // chart modules only register the series and components they use.
-echarts.use([CanvasRenderer, SVGRenderer]);
+echarts.use([CanvasRenderer]);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Theme keys + config — replicated from the repo's <ChartStyle> so the ECharts

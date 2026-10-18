@@ -1,4 +1,4 @@
-import { Check, Search } from 'lucide-react';
+import { Check, Search } from '@/components/icons/lucide';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';

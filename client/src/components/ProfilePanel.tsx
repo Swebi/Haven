@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { LogOut } from '@/components/icons/lucide';
 import { memo, useState, type ReactNode } from 'react';
 import { Avatar, type AvatarExpression } from '@/components/Avatar';
 import { Dot } from '@/components/Dot';

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
+import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown';
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp';
 import {
   memo,
   startTransition,

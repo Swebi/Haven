@@ -1,4 +1,4 @@
-import { User, Workflow } from 'lucide-react';
+import { User, Workflow } from '@/components/icons/lucide';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Transaction } from '@/lib/types';
 import { HavenMark } from './HavenMark';

@@ -16,6 +16,11 @@ const schema = z.object({
   BULL_BOARD_USER: z.string().min(1),
   BULL_BOARD_PASS: z.string().min(1),
   SYNC_INTERVAL_HOURS: z.coerce.number().positive().default(6),
+  // AI tagging: any OpenAI-compatible chat endpoint. No AI_MODEL means the stage is off.
+  AI_BASE_URL: z.url().default('https://generativelanguage.googleapis.com/v1beta/openai/'),
+  AI_API_KEY: z.string().default(''),
+  AI_MODEL: z.string().default(''),
+  AI_RPM: z.coerce.number().int().positive().default(10),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -27,3 +32,4 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === 'production';
+export const isAiTaggingEnabled = env.AI_MODEL !== '' && env.AI_API_KEY !== '';

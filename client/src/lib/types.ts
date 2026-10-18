@@ -5,7 +5,8 @@ export interface User {
   email: string;
 }
 
-export type TaggedBy = 'USER' | 'RULE';
+/** AI = guessed by the ai-tagging queue; any hand tag replaces it. */
+export type TaggedBy = 'USER' | 'RULE' | 'AI';
 
 export interface Transaction {
   id: string;
@@ -189,6 +190,21 @@ export interface RelinkProgress {
   linked: number;
   /** Payments whose email carries no last 4. */
   unlinked: number;
+}
+
+/** ai-tagging progress, in vendors. */
+export interface AiTagProgress {
+  total: number;
+  processed: number;
+  tagged: number;
+}
+
+export interface AiTagStatus {
+  state: SyncState;
+  progress: AiTagProgress | null;
+  result: { vendors: number; tagged: number } | null;
+  error: string | null;
+  finishedAt: string | null;
 }
 
 export interface RelinkStatus {

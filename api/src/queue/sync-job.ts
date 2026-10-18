@@ -1,6 +1,7 @@
 import { UnrecoverableError, type Job } from 'bullmq';
 import { google, type gmail_v1 } from 'googleapis';
 import { categorizer } from '../categorizer/index.js';
+import { isAiTaggingEnabled } from '../env.js';
 import { decryptSecret } from '../lib/crypto.js';
 import {
   clientForRefreshToken,
@@ -21,6 +22,7 @@ import {
   redactSensitive,
 } from '../parsers/index.js';
 import type { ParsedTransaction } from '../parsers/index.js';
+import { enqueueAiTagging } from './ai-queue.js';
 import type { SyncProgress, SyncResult, SyncUserData } from './sync-queue.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -142,6 +144,7 @@ async function storeBatch(
         merchantKey: txn.merchantKey,
         merchant: txn.merchant,
         vpa: txn.vpa,
+        direction: txn.direction,
       })),
       prisma,
     );
@@ -263,6 +266,15 @@ export async function runUserSync(job: Job<SyncUserData>): Promise<SyncResult> {
     // older mail from the next regular sync.
     if (!month) {
       await prisma.googleAccount.update({ where: { userId }, data: { lastSyncAt: startedAt } });
+    }
+    // Tagging runs in its own queue so the payments show up now. A failed enqueue never
+    // fails the sync: the next sync enqueues it again.
+    if (isAiTaggingEnabled) {
+      await enqueueAiTagging(userId).catch((err: unknown) => {
+        console.warn(
+          `[sync] could not enqueue ai tagging for ${userId}: ${err instanceof Error ? err.name : 'error'}`,
+        );
+      });
     }
     return result;
   } catch (err) {

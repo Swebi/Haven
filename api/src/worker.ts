@@ -1,7 +1,16 @@
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
-import { env } from './env.js';
+import { env, isAiTaggingEnabled } from './env.js';
+import { AiTransientError } from './categorizer/llm-categorizer.js';
 import { prisma } from './lib/prisma.js';
 import { redactSensitive } from './parsers/index.js';
+import {
+  AI_QUEUE,
+  AI_TAG_JOB,
+  aiQueue,
+  type AiTagData,
+  type AiTagResult,
+} from './queue/ai-queue.js';
+import { runAiTagging } from './queue/ai-tag-job.js';
 import { redisConnection } from './queue/connection.js';
 import { runRelink } from './queue/relink-job.js';
 import { enqueueAllActiveUsers, runUserSync } from './queue/sync-job.js';
@@ -49,19 +58,43 @@ worker.on('error', (err) => {
   console.error('[sync] worker error:', redactSensitive(err.message));
 });
 
+// ai-tagging: one job at a time, and the job paces its model calls to AI_RPM, so all users
+// together stay under the provider's per-minute cap.
+const aiWorker = new Worker<AiTagData, AiTagResult>(
+  AI_QUEUE,
+  async (job) => {
+    if (job.name !== AI_TAG_JOB) throw new UnrecoverableError(`Unknown job name "${job.name}".`);
+    if (!isAiTaggingEnabled) return { vendors: 0, tagged: 0 };
+    return runAiTagging(job);
+  },
+  { connection: redisConnection, concurrency: 1 },
+);
+aiWorker.on('completed', (job) => {
+  console.log(`[ai] ${job.name} ${job.id ?? ''} completed`, job.returnvalue);
+});
+aiWorker.on('failed', (job, err) => {
+  const reason = err instanceof AiTransientError ? err.message : redactSensitive(err.message);
+  console.warn(
+    `[ai] ${job?.name ?? 'job'} ${job?.id ?? ''} failed (attempt ${job?.attemptsMade ?? 0}): ${reason}`,
+  );
+});
+aiWorker.on('error', (err) => {
+  console.error('[ai] worker error:', redactSensitive(err.message));
+});
+
 await syncQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,
   { every: env.SYNC_INTERVAL_HOURS * 60 * 60 * 1000 },
   { name: SYNC_ALL_JOB, data: {}, opts: { attempts: 1 } },
 );
 console.log(
-  `Haven worker running: queue "${SYNC_QUEUE}", scheduled sync every ${env.SYNC_INTERVAL_HOURS}h.`,
+  `Haven worker running: queues "${SYNC_QUEUE}" and "${AI_QUEUE}" (ai ${isAiTaggingEnabled ? `on, ${env.AI_MODEL}` : 'off'}), scheduled sync every ${env.SYNC_INTERVAL_HOURS}h.`,
 );
 
 async function shutdown(signal: string): Promise<void> {
   console.log(`[sync] ${signal} received, finishing current jobs…`);
-  await worker.close();
-  await syncQueue.close();
+  await Promise.all([worker.close(), aiWorker.close()]);
+  await Promise.all([syncQueue.close(), aiQueue.close()]);
   await prisma.$disconnect();
   process.exit(0);
 }

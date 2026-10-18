@@ -1,6 +1,6 @@
-import { Plus } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { forwardRef, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, ChevronRight, Plus } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Command,
   CommandGroup,
@@ -41,6 +41,7 @@ const CLEAR = '__clear__';
 const BROWSE = '__browse__';
 const CREATE = '__create__';
 const MAX_RESULTS = 40;
+const ALL_PREFIX = 'all:';
 
 /** "Food & Drinks › Tea & Coffee": the group is quiet, the name is not. */
 export function CategoryPath({ flat, className }: { flat: FlatCategory; className?: string }) {
@@ -67,6 +68,12 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
   // Set when a save moves focus to the next row, so the popover does not pull it back.
   const handingOffFocus = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Accordion: one expanded group at a time, and the row cmdk highlights (controlled so the
+  // arrow keys can expand, collapse and jump to a parent).
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
   const trimmed = query.trim().replace(/\s+/g, ' ');
   const current = transaction.category;
 
@@ -83,9 +90,55 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
   );
   const canCreate = trimmed !== '' && !hasExactName(catalog.flat, trimmed);
 
+  /** Opening on a tagged payment expands the current category's group. */
+  function expandCurrent() {
+    const hasKids = current && (catalog.byId.get(current.id)?.node.children.length ?? 0) > 0;
+    setExpanded(current?.group?.id ?? (hasKids ? current.id : null));
+    setHighlight('');
+  }
+
+  // Scroll the current selection into view once the popover has rendered.
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      listRef.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [open]);
+
+  function onListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (trimmed !== '' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const hl = highlight;
+    const parentOf = (id: string): string | null => {
+      if (id.startsWith(ALL_PREFIX)) return id.slice(ALL_PREFIX.length);
+      return catalog.byId.get(id)?.group?.id ?? null;
+    };
+    const isOpenGroup = (id: string) =>
+      id === expanded && (catalog.byId.get(id)?.node.children.length ?? 0) > 0;
+    if (e.key === 'ArrowRight') {
+      const node = catalog.byId.get(hl)?.group ? null : catalog.byId.get(hl)?.node;
+      if (node && node.children.length > 0) {
+        e.preventDefault();
+        setExpanded(node.id);
+      }
+    } else if (e.key === 'ArrowLeft') {
+      const parent = parentOf(hl);
+      if (parent) {
+        e.preventDefault();
+        setHighlight(parent);
+      } else if (isOpenGroup(hl)) {
+        e.preventDefault();
+        setExpanded(null);
+      }
+    }
+  }
+
   function openWith(initial: string) {
     setQuery(initial);
     setCreating(false);
+    expandCurrent();
     setOpen(true);
   }
 
@@ -124,8 +177,10 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpen(true);
-        else close();
+        if (next) {
+          expandCurrent();
+          setOpen(true);
+        } else close();
       }}
     >
       <PopoverTrigger asChild>
@@ -232,7 +287,13 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
             }}
           />
         ) : (
-          <Command loop shouldFilter={false}>
+          <Command
+            loop
+            shouldFilter={false}
+            value={highlight}
+            onValueChange={setHighlight}
+            onKeyDown={onListKeyDown}
+          >
             <CommandInput
               ref={inputRef}
               value={query}
@@ -240,7 +301,7 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
               placeholder="type a category…"
               aria-label={`category for ${formatVendor(transaction.merchant)}`}
             />
-            <CommandList>
+            <CommandList ref={listRef}>
               {trimmed === '' && suggestion && suggestion.node.id !== current?.id && (
                 <CommandGroup heading="suggested">
                   <ResultItem
@@ -268,16 +329,87 @@ export const CategoryCombobox = forwardRef<HTMLButtonElement, Props>(function Ca
               )}
               {trimmed === '' ? (
                 <CommandGroup heading="categories">
-                  {catalog.tree.map((g) => (
-                    <ResultItem
-                      key={g.id}
-                      value={g.id}
-                      flat={catalog.byId.get(g.id) ?? { node: g, group: null, path: g.name }}
-                      onSelect={() => {
-                        pick(catalog.byId.get(g.id) ?? { node: g, group: null, path: g.name });
-                      }}
-                    />
-                  ))}
+                  {catalog.tree.map((g) => {
+                    const flat = catalog.byId.get(g.id) ?? { node: g, group: null, path: g.name };
+                    if (g.children.length === 0) {
+                      return (
+                        <ResultItem
+                          key={g.id}
+                          value={g.id}
+                          flat={flat}
+                          current={g.id === current?.id}
+                          onSelect={() => {
+                            pick(flat);
+                          }}
+                        />
+                      );
+                    }
+                    const isOpen = expanded === g.id;
+                    return (
+                      <div key={g.id}>
+                        <CommandItem
+                          value={g.id}
+                          aria-expanded={isOpen}
+                          onSelect={() => {
+                            setExpanded(isOpen ? null : g.id);
+                          }}
+                        >
+                          <CategoryIcon icon={g.icon} size={16} />
+                          <span className="min-w-0 truncate">{g.name}</span>
+                          <ChevronRight
+                            aria-hidden="true"
+                            className={cn(
+                              'text-muted-foreground ml-auto size-3.5 shrink-0 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                              isOpen && 'rotate-90',
+                            )}
+                          />
+                        </CommandItem>
+                        <AnimatePresence initial={false}>
+                          {isOpen && (
+                            <motion.div
+                              key="children"
+                              className="overflow-hidden"
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: reduceMotion ? 0 : 0.15, ease: EASE_OUT }}
+                            >
+                              <ResultItem
+                                value={`${ALL_PREFIX}${g.id}`}
+                                flat={flat}
+                                label={`All ${g.name}`}
+                                current={g.id === current?.id}
+                                className="pl-6"
+                                onSelect={() => {
+                                  pick(flat);
+                                }}
+                              />
+                              {g.children.map((c) => {
+                                const cf = catalog.byId.get(c.id) ?? {
+                                  node: c,
+                                  group: g,
+                                  path: c.name,
+                                };
+                                return (
+                                  <ResultItem
+                                    key={c.id}
+                                    value={c.id}
+                                    flat={cf}
+                                    label={c.name}
+                                    current={c.id === current?.id}
+                                    className="pl-6"
+                                    onSelect={() => {
+                                      pick(cf);
+                                    }}
+                                  />
+                                );
+                              })}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    );
+                  })}
                 </CommandGroup>
               ) : (
                 results.length > 0 && (
@@ -348,15 +480,25 @@ function ResultItem({
   value,
   flat,
   onSelect,
+  label,
+  current = false,
+  className,
 }: {
   value: string;
   flat: FlatCategory;
   onSelect: () => void;
+  /** Plain label (no breadcrumb), for rows nested under their group. */
+  label?: string;
+  current?: boolean;
+  className?: string;
 }) {
   return (
-    <CommandItem value={value} onSelect={onSelect}>
+    <CommandItem value={value} onSelect={onSelect} data-current={current} className={className}>
       <CategoryIcon icon={flat.node.icon} size={16} />
-      <CategoryPath flat={flat} />
+      {label ? <span className="min-w-0 truncate">{label}</span> : <CategoryPath flat={flat} />}
+      {current && (
+        <Check aria-label="current category" className="text-brand ml-auto size-3.5 shrink-0" />
+      )}
     </CommandItem>
   );
 }

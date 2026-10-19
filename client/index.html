@@ -26,9 +26,26 @@
             (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
         } catch (e) {}
+        // The built index.html carries the landing prerendered (vite-plugins/prerender-landing).
+        // Any other path, or a returning user with a session hint, must never see it: hide it.
+        try {
+          if (location.pathname !== '/' || localStorage.getItem('haven:authed') === '1')
+            document.documentElement.setAttribute('data-app', '');
+        } catch (e) {}
       })();
     </script>
-    <title>Haven</title>
+    <title>Haven: know where it went</title>
+    <meta
+      name="description"
+      content="Haven reads your bank alert emails, sorts every payment, and remembers how you tag each vendor."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Haven" />
+    <meta property="og:title" content="Haven: know where it went" />
+    <meta
+      property="og:description"
+      content="Haven reads your bank alert emails, sorts every payment, and remembers how you tag each vendor."
+    />
   </head>
   <body>
     <div id="root"></div>

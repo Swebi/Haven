@@ -1,8 +1,18 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { ThemeContext, type ThemePreference } from './theme-context';
 
 const STORAGE_KEY = 'spend-theme';
 const query = '(prefers-color-scheme: dark)';
+/** A theme switch fades colours for --dur-base (`.theme-fade` in index.css), then lets go. */
+const FADE_MS = 260;
+let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function readStored(): ThemePreference {
   try {
@@ -22,10 +32,22 @@ function subscribeToSystem(callback: () => void) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreference] = useState<ThemePreference>(readStored);
+  const [preference, setStoredPreference] = useState<ThemePreference>(readStored);
+  // A user's switch fades the colours; the system flipping underneath does not.
+  const setPreference = useCallback((next: ThemePreference) => {
+    const html = document.documentElement;
+    html.classList.add('theme-fade');
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+      html.classList.remove('theme-fade');
+    }, FADE_MS);
+    setStoredPreference(next);
+  }, []);
   const systemDark = useSyncExternalStore(
     subscribeToSystem,
     () => window.matchMedia(query).matches,
+    // Adopting the prerendered landing: its markup assumed light (see ThemeToggle).
+    () => false,
   );
   const resolved = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
 
@@ -39,6 +61,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [preference, resolved]);
 
-  const value = useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved]);
+  const value = useMemo(
+    () => ({ preference, resolved, setPreference }),
+    [preference, resolved, setPreference],
+  );
   return <ThemeContext value={value}>{children}</ThemeContext>;
 }

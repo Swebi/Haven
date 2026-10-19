@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '@/context/auth-context';
+import { Landing } from '@/landing/Landing';
+import { Ledger } from '@/pages/Ledger';
 import { FullPageStatus } from './FullPageStatus';
 
-export function ProtectedRoute() {
+/** `/`: the ledger with a session, the landing without one, the loading screen meanwhile. */
+export function HomeRoute() {
   const { status } = useAuth();
-  const location = useLocation();
   if (status === 'loading') return <FullPageStatus label="checking your session" />;
-  if (status === 'anonymous')
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  return <Outlet />;
+  if (status === 'anonymous') return <Landing />;
+  return <Ledger />;
 }
 
 /** How long a fresh sign-in lingers on the form so the avatar can smile. */

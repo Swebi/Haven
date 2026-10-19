@@ -1,6 +1,7 @@
 // The lucide icons Haven uses (interface chrome; category icons are Phosphor), one module per
 // icon. The package's barrel holds 4,000+ icons, which the dev server pre-bundled whole (5 MB).
 // Same components as the barrel's: each module is the icon's createLucideIcon(...).
+export { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right.mjs';
 export { default as CalendarDays } from 'lucide-react/dist/esm/icons/calendar-days.mjs';
 export { default as Check, default as CheckIcon } from 'lucide-react/dist/esm/icons/check.mjs';
 export { default as ChevronDown } from 'lucide-react/dist/esm/icons/chevron-down.mjs';

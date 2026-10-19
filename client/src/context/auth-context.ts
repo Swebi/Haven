@@ -7,6 +7,8 @@ export interface AuthValue {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Checks the session once if boot skipped it (the landing makes no API calls). */
+  ensureSession: () => void;
 }
 
 export const AuthContext = createContext<AuthValue | null>(null);

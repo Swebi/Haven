@@ -1,6 +1,7 @@
 import { LogOut } from '@/components/icons/lucide';
 import { memo, useState, type ReactNode } from 'react';
 import { Avatar, type AvatarExpression } from '@/components/Avatar';
+import { LiveAvatar } from '@/components/LiveAvatar';
 import { Dot } from '@/components/Dot';
 import { Button } from '@/components/ui/button';
 import {
@@ -65,11 +66,13 @@ export const ProfilePanel = memo(function ProfilePanel({
       aria-label={needsReconnect ? 'Profile, gmail needs reconnecting' : 'Profile'}
       className="relative size-11 p-0"
     >
-      <Avatar
+      <LiveAvatar
         email={email}
         size={44}
         expression={expression}
-        live={{ syncing, celebrating, failed }}
+        syncing={syncing}
+        celebrating={celebrating}
+        failed={failed}
         className="size-11"
       />
       {needsReconnect && (

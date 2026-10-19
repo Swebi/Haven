@@ -1,3 +1,5 @@
+import { clearAuthHint } from './authHint';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -44,6 +46,8 @@ export async function api<T>(
   const data: unknown = await res.json().catch(() => null);
   if (options.signal?.aborted) throw new DOMException('The request was cancelled.', 'AbortError');
   if (!res.ok) {
+    // The session is gone: `/` paints the landing next time, not the app's loading screen.
+    if (res.status === 401) clearAuthHint();
     const err = (data as ErrorBody | null)?.error;
     throw new ApiError(
       res.status,

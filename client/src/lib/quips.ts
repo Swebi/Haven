@@ -1,3 +1,4 @@
+import { LINE_INTERVAL_MS, noRepeat, shuffle } from '@/lib/deck';
 import { formatRupees, formatVendor } from '@/lib/format';
 import type { QuipStats } from '@/lib/types';
 
@@ -97,15 +98,6 @@ const CONDITIONAL: Quip[] = [
   },
 ];
 
-function shuffle<T>(items: T[]): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j] as T, out[i] as T];
-  }
-  return out;
-}
-
 function resolve(quip: Quip, stats: QuipStats): string {
   return typeof quip.text === 'function' ? quip.text(stats) : quip.text;
 }
@@ -147,9 +139,8 @@ export class QuipDeck {
       if (b !== undefined) dealt.push(b);
     }
     // Never open a new pass with the line that closed the last one.
-    if (dealt[0] === this.last && dealt.length > 1) dealt.push(dealt.shift() as string);
-    this.queue = dealt;
+    this.queue = noRepeat(dealt, this.last);
   }
 }
 
-export const QUIP_INTERVAL_MS = 2800;
+export const QUIP_INTERVAL_MS = LINE_INTERVAL_MS;

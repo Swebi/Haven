@@ -1,0 +1,563 @@
+/* The landing (Landing.tsx). One viewport, no page scroll: a three-row grid (nav, stage,
+   footer) at 100dvh. Below 540px of height (landscape phones) it scrolls instead of clipping.
+   Colours are the app's tokens; nothing here adds a colour. */
+
+.landing {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.landing-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.landing-copy {
+  container: copy / inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 0.5rem 1.5rem;
+}
+
+/* The stage measures itself: what fits inside the arch follows its height (container queries). */
+.landing-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  container: stage / size;
+}
+
+@media (min-width: 1024px) {
+  .landing-main {
+    display: grid;
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+    column-gap: clamp(2rem, 4vw, 5rem);
+  }
+  .landing-copy {
+    padding-block: 0 4rem;
+  }
+}
+
+/* Safety fallback for very short viewports: scroll rather than clip. */
+@media (max-height: 539px) {
+  .landing {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    overflow-x: clip;
+  }
+  .landing-stage {
+    flex-basis: auto;
+    height: 460px;
+  }
+}
+
+/* ---- Copy ---------------------------------------------------------------------------------
+   The headline is the app's display type pushed further: heavier tracking, tighter leading.
+   Two lines on every screen (never more than three). */
+.landing-headline {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.92;
+  font-variant-numeric: lining-nums proportional-nums;
+  /* Phones and tablets. "Know where" is 5.5em wide, so 17.5cqi always fits the copy column;
+     short-but-wide screens are held by the height term. */
+  font-size: clamp(40px, min(12.5vw, 17.5cqi, 11dvh), 112px);
+  text-wrap: balance;
+}
+@media (min-width: 1024px) {
+  .landing-headline {
+    font-size: clamp(56px, min(9.5vw, 17.5cqi, 19dvh), 156px);
+  }
+}
+/* Each line is a mask the words rise into. The line box is 0.92em, but caps and ascenders sit
+   inside it at this leading, so nothing is cropped at rest. */
+.landing-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.landing-word {
+  display: inline-block;
+}
+.landing-subline {
+  max-width: 44ch;
+  font-size: clamp(16px, 1.25vw, 18px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+/* Phones: the subline is three lines, but near 412px the fallback font fits it in two, so the
+   web font's arrival would push everything under it down a line. Reserving three keeps it still. */
+@media (max-width: 639px) {
+  .landing-subline {
+    min-height: calc(3 * 1.5em);
+  }
+}
+
+/* ---- The stage -----------------------------------------------------------------------------
+   The arch box stands on the footer's hairline, centred in the stage. Its width follows the
+   stage (never under 340px or the full width, never over 480px); its height is the stage's,
+   up to 1.6 times the width. Everything inside scales with the arch (container units). */
+.landing-stage {
+  /* The arch's width (resolved where it is used, against the stage container). */
+  --aw: min(100cqw, max(76cqh, min(100cqw, 340px)), 480px);
+}
+.landing-arch {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - var(--aw) / 2);
+  width: var(--aw);
+  height: min(100cqh - 0.5rem, var(--aw) * 1.6);
+  container: arch / size;
+}
+/* Desktop: the arch stands at the stage's right, so the rings run off the viewport's edge
+   rather than into the headline. */
+@media (min-width: 1024px) {
+  .landing-stage {
+    --aw: min(100cqw - 1rem, max(76cqh, 340px), 480px);
+  }
+  .landing-arch {
+    left: auto;
+    right: 1rem;
+  }
+}
+
+/* The display card (LandingCard.tsx, desktop only): over the arch's lower-right edge, a fifth
+   of it outside the frame, turned -6 degrees. Its own parallax and highlight are CardFace's. */
+.landing-card {
+  --cw: min(240px, var(--aw) * 0.5);
+  position: absolute;
+  z-index: 1;
+  width: var(--cw);
+  right: calc(1rem - var(--cw) * 0.12);
+  bottom: clamp(1rem, 5cqh, 3rem);
+  transform: rotate(-6deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-entrance] .landing-card-enter {
+    animation: landing-card-in var(--ms) var(--ease-out) var(--at) both;
+  }
+}
+@keyframes landing-card-in {
+  from {
+    opacity: 0;
+    transform: translate(12px, 18px);
+  }
+}
+
+/* Line art (ArchArt.tsx): the frame a little stronger than the rings, both far below the text.
+   `--d` is each line's parallax depth; --px / --py come from useParallax (mouse only). */
+.landing {
+  --arch-ink: color-mix(in srgb, var(--foreground) 26%, var(--background));
+  --ring-ink: color-mix(in srgb, var(--foreground) 13%, var(--background));
+}
+.landing-art {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: -1;
+}
+.landing-frame,
+.landing-ring {
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  transform: translate(calc(var(--px, 0) * var(--d, 0px)), calc(var(--py, 0) * var(--d, 0px)));
+}
+.landing-frame {
+  stroke: var(--arch-ink);
+}
+.landing-ring {
+  stroke: var(--ring-ink);
+  opacity: var(--ring-o, 1);
+}
+.landing-node {
+  fill: var(--ring-ink);
+  stroke: none;
+}
+
+.landing-arch-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* The avatar sits in the dome; on short arches the top padding gives way first. */
+  padding: min(24cqw, 14cqh) max(1rem, 6.5cqw) 0;
+}
+
+.landing-avatar {
+  flex: none;
+  width: clamp(48px, min(23cqw, 16cqh), 108px);
+  aspect-ratio: 1;
+}
+.landing-blob {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- Demo rows (DemoRows.tsx): the app's transaction rows, compact. `.txn-row`, `.add-chip`
+   and `.row-wash` are the app's own (index.css). One line from a 420px arch, two below. */
+.landing-rows {
+  width: 100%;
+  margin-top: clamp(0.5rem, 4cqh, 1.75rem);
+  border-top: 1px solid var(--hairline);
+}
+.landing-row {
+  display: grid;
+}
+/* Each row is its own stacking context (`.txn-row`): the open one rises over its neighbours. */
+.landing-row[data-open] {
+  z-index: 20;
+}
+.landing-subject,
+.landing-parsed {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.landing-parsed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  padding-block: 0.375rem 0.25rem;
+}
+/* Two-line rows (narrow arches) keep the chip's pill a little shorter. */
+.landing-category > button {
+  height: 1.75rem;
+}
+.landing-vendor {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.landing-amount {
+  font-size: 13px;
+  text-align: right;
+}
+.landing-category {
+  grid-column: 1 / -1;
+  margin-left: -0.625rem;
+  min-width: 0;
+}
+@container arch (width >= 420px) {
+  .landing-parsed {
+    grid-template-columns: minmax(0, 1fr) auto 10.75rem;
+    min-height: 48px;
+    padding-block: 0.25rem;
+  }
+  .landing-category {
+    grid-column: auto;
+    margin-left: 0.25rem;
+  }
+  .landing-category > button {
+    height: 2rem;
+  }
+}
+/* The raw alert subject, scanned, then swapped for the parsed row (entrance only). */
+.landing-subject {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-size: 11px;
+  opacity: 0;
+  pointer-events: none;
+}
+.landing-scan {
+  position: absolute;
+  inset: 0.375rem auto 0.375rem 0;
+  width: 34%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  opacity: 0;
+}
+
+/* The hint, the reset control and the rotating line. */
+.landing-footnote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: clamp(0.5rem, 3cqh, 1.25rem);
+  min-height: 1.5rem;
+}
+.landing-reset {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    visibility 0s linear var(--dur-base);
+}
+.landing-reset[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.landing-rotating-slot {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+.landing-rotating {
+  display: grid;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  min-height: 1.5em;
+}
+.landing-rotating > span {
+  grid-area: 1 / 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .line-in {
+    animation: line-in 250ms var(--ease-out) both;
+  }
+  .line-out {
+    animation: line-out 250ms var(--ease-out) both;
+  }
+  .chip-in {
+    animation: chip-in var(--dur-base) var(--ease-out) both;
+  }
+  .chip-out {
+    animation: chip-out var(--dur-base) var(--ease-out) both;
+  }
+}
+.line-out {
+  opacity: 0;
+}
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes line-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.chip-out {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes chip-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+/* The category menu: the app's popover surface (hairline, no shadow) and its open. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-menu {
+    animation: menu-in var(--dur-base) var(--ease-out) both;
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* What gives way when the stage is short: the card (Stage.tsx), then the third row, then the
+   rotating line. */
+@container arch (height < 400px) {
+  .landing-row[data-index='2'] {
+    display: none;
+  }
+}
+@container arch (height < 330px) {
+  .landing-rotating-slot {
+    display: none;
+  }
+}
+
+/* Off screen or in a hidden tab, nothing on the stage keeps animating (the avatar's idle
+   loops included). */
+.landing-stage[data-paused] *,
+.landing-stage[data-paused] *::before,
+.landing-stage[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Short phones: the copy's spacing tightens so the stage keeps its room. */
+@media (max-width: 1023px) and (max-height: 720px) {
+  .landing-copy {
+    padding-block: 0 1rem;
+  }
+  .landing-eyebrow {
+    margin-bottom: 0.75rem;
+  }
+  .landing-subline {
+    margin-top: 0.75rem;
+  }
+  .landing-copy-ctas {
+    margin-top: 1rem;
+  }
+}
+
+/* The footer's trust line stays on one line on phones: 56 mono characters (0.6em each). */
+.landing-footer-line {
+  font-size: min(11px, calc((100vw - 2rem) / 34));
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .landing-footer-line {
+    font-size: 11px;
+  }
+}
+
+/* ---- Call-to-action pills ---------------------------------------------------------------
+   The Button's own hover and press (scale 0.98). The primary pill's arrow nudges 3px. */
+.cta-arrow {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+@media (hover: hover) {
+  .group\/cta:hover .cta-arrow {
+    transform: translateX(3px);
+  }
+}
+
+/* The prerendered shell (vite-plugins/prerender-landing.ts) is never shown on another path or
+   to a returning user (index.html's head script sets data-app). */
+[data-app] [data-shell] {
+  display: none !important;
+}
+
+/* ---- Entrance (SCENE in lib/motion.ts) --------------------------------------------------
+   Base styles are the final picture, which is what reduced motion and a second visit show.
+   Each element carries its own --at (delay) and --ms (duration). React adopts the prerendered
+   shell's nodes (hydration), so an entrance under way simply carries on. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-entrance] .landing-enter,
+  [data-entrance] .landing-cta {
+    animation: landing-fade-up var(--ms) var(--ease-out) var(--at) both;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-entrance] .landing-word {
+    animation: landing-rise var(--ms) var(--ease-out) var(--at) both;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-entrance] .landing-pop {
+    animation: landing-pop var(--ms) var(--ease-out) var(--at) both;
+  }
+  [data-entrance] .landing-frame {
+    stroke-dasharray: 1;
+    animation: landing-draw var(--ms) var(--ease-out) var(--at) both;
+  }
+  [data-entrance] .landing-ring {
+    animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
+  }
+  [data-entrance] .landing-row {
+    animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
+  }
+  /* The subject shows from the row's start (filled backwards), then hands over to the parsed
+     row at --at. The scan sweeps across it in between. */
+  [data-entrance] .landing-subject {
+    animation: landing-out var(--ms) var(--ease-out) var(--at) both;
+  }
+  [data-entrance] .landing-scan {
+    animation: landing-scan var(--scan-ms) var(--ease-out) var(--scan-at) both;
+  }
+  [data-entrance] .landing-parsed {
+    animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
+  }
+}
+@keyframes landing-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+}
+@keyframes landing-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes landing-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes landing-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes landing-scan {
+  from {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(300%);
+  }
+}
+/* A slow first visit: the headline waits, unpainted, until the display font is in
+   (prerender-landing.ts), then rises; its arrival moves nothing on screen. */
+@media (prefers-reduced-motion: no-preference) {
+  .fonts-pending [data-entrance] .landing-headline {
+    visibility: hidden;
+  }
+  .fonts-pending [data-entrance] .landing-word {
+    animation-play-state: paused;
+  }
+}
+
+/* The subline rises from faint rather than from nothing: it is on screen from the first paint
+   (so it is the page's largest content then, not only once the web font swaps in). */
+@media (prefers-reduced-motion: no-preference) {
+  [data-entrance] .landing-subline {
+    animation-name: landing-rise-soft;
+  }
+}
+@keyframes landing-rise-soft {
+  from {
+    opacity: 0.3;
+    transform: translateY(8px);
+  }
+}
+@keyframes landing-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+@keyframes landing-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

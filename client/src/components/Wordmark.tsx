@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { AppLink } from './AppLink';
 import { HavenMark } from './HavenMark';
 
 const MARK_SIZE = 30;
@@ -8,7 +8,7 @@ const MARK_STROKE = 2.6;
 /** The identity anchor shown top-left on every screen: accent mark plus display-sans name. */
 export function Wordmark() {
   return (
-    <Link
+    <AppLink
       to="/"
       className="focus-visible:ring-ring/50 inline-flex items-center gap-2.5 rounded-full outline-none focus-visible:ring-[3px]"
       aria-label="Haven, home"
@@ -20,6 +20,6 @@ export function Wordmark() {
       >
         Haven
       </span>
-    </Link>
+    </AppLink>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { AppLink } from '@/components/AppLink';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Wordmark } from '@/components/Wordmark';
@@ -10,20 +10,21 @@ import { SCENE } from '@/lib/motion';
 import { loadApp } from '@/appChunk';
 import { COPY } from './copy';
 import { entranceElapsed, scene } from './scene';
-import { Stage } from './Stage';
+import { SortingRoom } from './SortingRoom';
 import './landing.css';
 
 /** The entrance plays once per page load: coming back to `/` (history) shows the final state. */
 let entrancePlayed = false;
 
 /**
- * Haven's landing: one viewport, no scroll (see CLAUDE.md, "Landing page"). It is painted
- * straight from the entry chunk, before the router or any app code, and makes no API calls.
+ * Haven's landing, "fig 1: the sorting room": one viewport drawn like a technical plate (see
+ * CLAUDE.md, "Landing page"). Painted straight from the entry chunk (prerendered into
+ * index.html on build), before the router or any app code. It makes no API calls.
  */
 export function Landing() {
   const reduced = useReducedMotion();
   const [play] = useState(() => !entrancePlayed && !reduced);
-  // How far the prerendered shell's entrance already got: the stage's timers start from there.
+  // How far the prerendered shell's entrance already got: the machine's timers start there.
   const [elapsed] = useState(() => (play ? entranceElapsed() : 0));
   useEffect(() => {
     entrancePlayed = true;
@@ -31,77 +32,121 @@ export function Landing() {
 
   return (
     <div className="landing" data-entrance={play ? '' : undefined}>
-      <header
-        className="landing-nav landing-enter mx-auto flex w-full max-w-[110rem] items-center gap-4 px-4 py-4 sm:px-8 sm:py-5"
-        style={scene(SCENE.nav.at, SCENE.nav.ms)}
-      >
-        <Wordmark />
-        <div className="ml-auto flex items-center gap-1.5">
-          <ThemeToggle />
-          <div className="hidden items-center gap-1.5 sm:flex">
+      <div className="plate">
+        <Frame />
+
+        <header className="plate-nav landing-enter" style={scene(SCENE.nav.at, SCENE.nav.ms)}>
+          <Wordmark />
+          <div className="plate-actions">
+            <ThemeToggle />
             <Ctas />
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="landing-main mx-auto w-full max-w-[110rem] px-4 sm:px-8">
-        <section className="landing-copy" aria-labelledby="landing-headline">
-          <p
-            className="label-mono landing-eyebrow landing-enter mb-4 sm:mb-6"
-            style={scene(SCENE.nav.at, SCENE.nav.ms)}
-          >
-            {COPY.eyebrow}
-          </p>
+        <div
+          className="plate-meta label-mono landing-enter"
+          style={scene(SCENE.meta.at, SCENE.meta.ms)}
+        >
+          <span>{COPY.meta.fig}</span>
+          <span className="plate-meta-center">{COPY.meta.center}</span>
+          <span className="plate-meta-page">{COPY.meta.page}</span>
+        </div>
+
+        <SortingRoom play={play} elapsed={elapsed} />
+
+        <section className="plate-headline" aria-labelledby="landing-headline">
           <Headline />
           <p
-            className="landing-subline landing-enter text-muted-foreground mt-4 sm:mt-7"
+            className="plate-subline landing-enter text-muted-foreground"
             style={scene(SCENE.subline.at, SCENE.subline.ms)}
           >
             {COPY.subline}
           </p>
-          <div className="landing-copy-ctas mt-5 flex gap-2 sm:hidden">
-            <Ctas />
-          </div>
         </section>
-        <Stage play={play} elapsed={elapsed} />
-      </main>
 
-      <footer className="landing-footer border-hairline border-t">
-        <div className="text-muted-foreground mx-auto flex w-full max-w-[110rem] items-baseline justify-between gap-6 px-4 py-3 font-mono text-[11px] leading-snug lowercase sm:px-8">
-          <p className="landing-footer-line">{COPY.trust}</p>
-          <p className="hidden shrink-0 sm:block">{COPY.legal}</p>
-        </div>
-      </footer>
+        <footer className="plate-footer text-muted-foreground font-mono lowercase">
+          <p className="plate-footer-line">{COPY.trust}</p>
+          <p className="plate-footer-legal">{COPY.legal}</p>
+        </footer>
+      </div>
     </div>
   );
 }
 
 /**
- * "Know where / it went." Each line is a mask; its words slide up into it, one after another.
- * Only "it went." takes the accent. The visible words are hidden from assistive tech, which
- * reads the heading's label as one sentence.
+ * The plate's furniture: a dashed hairline frame that draws out from its corners, a small sage
+ * square on each corner, and ruler ticks along the top and bottom (an SVG pattern: 1px every
+ * 9px, every tenth taller). Decorative only.
+ */
+function Frame() {
+  const edge = (side: string) => (
+    <span
+      className={`frame-edge frame-${side}`}
+      style={scene(SCENE.frame.at, SCENE.frame.ms)}
+      aria-hidden="true"
+    />
+  );
+  const corner = (side: string) => (
+    <span
+      className={`frame-corner frame-corner-${side}`}
+      style={scene(SCENE.corners.at, SCENE.corners.ms)}
+      aria-hidden="true"
+    />
+  );
+  return (
+    <>
+      {edge('top')}
+      {edge('right')}
+      {edge('bottom')}
+      {edge('left')}
+      <svg className="frame-ruler-defs" aria-hidden="true" width="0" height="0">
+        <defs>
+          <pattern id="plate-ticks" width="90" height="8" patternUnits="userSpaceOnUse">
+            {Array.from({ length: 10 }, (_, i) => (
+              <line key={i} x1={i * 9 + 0.5} x2={i * 9 + 0.5} y1="0" y2={i === 0 ? 8 : 4} />
+            ))}
+          </pattern>
+        </defs>
+      </svg>
+      {(['top', 'bottom'] as const).map((side) => (
+        <svg
+          key={side}
+          className={`frame-ruler frame-ruler-${side}`}
+          style={scene(SCENE.rulers.at, SCENE.rulers.ms)}
+          aria-hidden="true"
+        >
+          <rect width="100%" height="100%" fill="url(#plate-ticks)" />
+        </svg>
+      ))}
+      {corner('tl')}
+      {corner('tr')}
+      {corner('br')}
+      {corner('bl')}
+    </>
+  );
+}
+
+/**
+ * "The home for all your transactions": no full stop, "home" in the accent, a break after
+ * "all" from 640px. Every word rises inside its own mask, so the reveal works on any wrap. The
+ * visible words are hidden from assistive tech, which reads the heading's label instead.
  */
 function Headline() {
-  let index = 0;
+  const words = COPY.headline.split(' ');
   return (
-    <h1 id="landing-headline" className="landing-headline" aria-label="Know where it went.">
-      {COPY.headline.map((line, l) => (
-        <span
-          key={l}
-          aria-hidden="true"
-          className={l === 1 ? 'landing-line text-brand' : 'landing-line'}
-        >
-          {line.map((word, w) => {
-            const at = SCENE.headline.at + index++ * SCENE.headline.wordStagger;
-            return (
-              <span key={w}>
-                {w > 0 && ' '}
-                <span className="landing-word" style={scene(at, SCENE.headline.ms)}>
-                  {word}
-                </span>
-              </span>
-            );
-          })}
+    <h1 id="landing-headline" className="landing-headline" aria-label={COPY.headline}>
+      {words.map((word, i) => (
+        <span key={i} aria-hidden="true">
+          {i > 0 && ' '}
+          <span className="landing-mask">
+            <span
+              className={word === COPY.headlineAccent ? 'landing-word text-brand' : 'landing-word'}
+              style={scene(SCENE.headline.at + i * SCENE.headline.wordStagger, SCENE.headline.ms)}
+            >
+              {word}
+            </span>
+          </span>
+          {word === COPY.headlineBreakAfter && <br className="landing-break" />}
         </span>
       ))}
     </h1>
@@ -113,11 +158,7 @@ function warmApp() {
   void loadApp();
 }
 
-/**
- * The call-to-action pair, once per screen: in the nav from 640px, under the subline below
- * that (each slot is display:none at the other size, so the pair is read and tabbed once).
- * A known session gets "open haven" instead.
- */
+/** The call-to-action pair; a known session gets "open haven" instead. */
 function Ctas() {
   const { status } = useAuth();
   // The Button's classes on real links (no class merging, so no tailwind-merge in the entry).
@@ -134,8 +175,7 @@ function Ctas() {
     <>
       <AppLink
         to="/login"
-        className={pill('outline', 'landing-cta')}
-        style={ctaScene(0)}
+        className={pill('outline', 'plate-pill')}
         onPointerEnter={warmApp}
         onFocus={warmApp}
       >
@@ -143,8 +183,7 @@ function Ctas() {
       </AppLink>
       <AppLink
         to="/register"
-        className={pill('default', 'landing-cta group/cta')}
-        style={ctaScene(1)}
+        className={pill('default', 'plate-pill group/cta')}
         onPointerEnter={warmApp}
         onFocus={warmApp}
       >
@@ -153,8 +192,4 @@ function Ctas() {
       </AppLink>
     </>
   );
-}
-
-function ctaScene(i: number): CSSProperties {
-  return scene(SCENE.ctas.at + i * SCENE.ctas.stagger, SCENE.ctas.ms);
 }

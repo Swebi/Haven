@@ -1,47 +1,50 @@
-// The landing's demo, all local: the landing makes no API calls. Vendors are obviously
+// The sorting room's demo, all local: the landing makes no API calls. Vendors are obviously
 // fictional and must never be real merchant names or anyone's real data. Amounts are decimal
-// strings, formatted like the app's (formatAmount), never floats.
+// strings shown as written, never floats.
 
-export interface DemoRow {
-  id: string;
-  vendor: string;
-  amount: string;
-  /** What the bank alert email's subject said before Haven parsed it. */
-  subject: string;
+export type TrayId = 'food' | 'transport' | 'bills';
+
+export interface Tray {
+  id: TrayId;
+  /** A label in the drawing, so lowercase. */
+  label: string;
 }
 
-export const DEMO_ROWS: readonly DemoRow[] = [
-  {
-    id: 'r1',
-    vendor: 'Snack Shack Inc',
-    amount: '20.00',
-    subject: 'You have done a UPI txn. Check details!',
-  },
-  {
-    id: 'r2',
-    vendor: 'Brew & Bite',
-    amount: '40.00',
-    subject: 'You have done a UPI txn. Check details!',
-  },
-  {
-    id: 'r3',
-    vendor: 'Snack Shack Inc',
-    amount: '65.00',
-    subject: 'You have done a UPI txn. Check details!',
-  },
+export const TRAYS: readonly Tray[] = [
+  { id: 'food', label: 'food & drinks' },
+  { id: 'transport', label: 'transport' },
+  { id: 'bills', label: 'bills' },
 ];
 
-export interface DemoCategory {
+export interface Envelope {
   id: string;
-  /** A category name, so Title Case. */
-  name: string;
-  /** The key a category stores in Category.icon (iconMap.ts); see DemoGlyph. */
-  icon: 'coffee' | 'cookie' | 'egg';
+  /** A name, so proper case. */
+  vendor: string;
+  /** Display amount, Indian grouping, as the app prints it. */
+  amount: string;
+  /** Where it belongs (auto-play uses it; the visitor may sort anywhere). */
+  tray: TrayId;
 }
 
-/** Tea & Coffee and Snacks are the real system subcategories and icons; Breakfast is demo-only. */
-export const DEMO_CATEGORIES: readonly DemoCategory[] = [
-  { id: 'tea-coffee', name: 'Tea & Coffee', icon: 'coffee' },
-  { id: 'snacks', name: 'Snacks', icon: 'cookie' },
-  { id: 'breakfast', name: 'Breakfast', icon: 'egg' },
+/** In queue order: the first one waits nearest the gate. */
+export const ENVELOPES: readonly Envelope[] = [
+  { id: 'e1', vendor: 'Snack Shack Inc', amount: '₹20.00', tray: 'food' },
+  { id: 'e2', vendor: 'Brew & Bite', amount: '₹40.00', tray: 'food' },
+  { id: 'e3', vendor: 'City Metro', amount: '₹35.00', tray: 'transport' },
+  { id: 'e4', vendor: 'Snack Shack Inc', amount: '₹65.00', tray: 'food' },
+  { id: 'e5', vendor: 'Power Co', amount: '₹1,240.00', tray: 'bills' },
+];
+
+/** The background texture's payment strings (fictional, like everything here). */
+export const TEXTURE_STRINGS: readonly string[] = [
+  'upi 40.00 brew & bite',
+  '20.00 snack shack inc',
+  '35.00 city metro',
+  '1,240.00 power co',
+  'upi 65.00 snack shack inc',
+  '12.50 corner kiosk',
+  'upi 90.00 noodle bar',
+  '220.00 paper & ink',
+  '35.00 city metro',
+  'upi 8.00 tea stall',
 ];

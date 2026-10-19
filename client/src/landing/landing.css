@@ -1,47 +1,26 @@
-/* The landing (Landing.tsx). One viewport, no page scroll: a three-row grid (nav, stage,
-   footer) at 100dvh. Below 540px of height (landscape phones) it scrolls instead of clipping.
-   Colours are the app's tokens; nothing here adds a colour. */
+/* The landing, "fig 1: the sorting room" (Landing.tsx). One viewport drawn like a technical
+   plate: a dashed frame inset 12px, then nav, meta row, the stage, its caption, the headline
+   band and the footer. No page scroll; below 540px of height it scrolls instead of clipping.
+   Colours are the app's tokens mixed into three ink levels; nothing here adds a colour. */
 
 .landing {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  --ink-strong: color-mix(in srgb, var(--foreground) 80%, var(--background));
+  --ink-dim: color-mix(in srgb, var(--foreground) 46%, var(--background));
+  --ink-faint: color-mix(in srgb, var(--foreground) 20%, var(--background));
+  --frame-ink: color-mix(in srgb, var(--foreground) 30%, var(--background));
   height: 100dvh;
+  padding: 12px;
   overflow: hidden;
 }
 
-.landing-main {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.landing-copy {
-  container: copy / inline-size;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-block: 0.5rem 1.5rem;
-}
-
-/* The stage measures itself: what fits inside the arch follows its height (container queries). */
-.landing-stage {
+.plate {
   position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  container: stage / size;
-}
-
-@media (min-width: 1024px) {
-  .landing-main {
-    display: grid;
-    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
-    column-gap: clamp(2rem, 4vw, 5rem);
-  }
-  .landing-copy {
-    padding-block: 0 4rem;
-  }
+  isolation: isolate;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px clamp(12px, 2.2vw, 28px) 0;
 }
 
 /* Safety fallback for very short viewports: scroll rather than clip. */
@@ -50,389 +29,544 @@
     height: auto;
     min-height: 100dvh;
     overflow: visible;
-    overflow-x: clip;
   }
-  .landing-stage {
-    flex-basis: auto;
-    height: 460px;
+  .plate {
+    min-height: calc(100dvh - 24px);
+  }
+  .room-stage {
+    height: 320px;
   }
 }
 
-/* ---- Copy ---------------------------------------------------------------------------------
-   The headline is the app's display type pushed further: heavier tracking, tighter leading.
-   Two lines on every screen (never more than three). */
+/* ---- The frame -------------------------------------------------------------------------- */
+.frame-edge {
+  position: absolute;
+  pointer-events: none;
+}
+.frame-top,
+.frame-bottom {
+  left: 0;
+  right: 0;
+  height: 0;
+}
+.frame-left,
+.frame-right {
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+.frame-top {
+  top: 0;
+  border-top: 1px dashed var(--frame-ink);
+  transform-origin: left;
+}
+.frame-right {
+  right: 0;
+  border-right: 1px dashed var(--frame-ink);
+  transform-origin: top;
+}
+.frame-bottom {
+  bottom: 0;
+  border-bottom: 1px dashed var(--frame-ink);
+  transform-origin: right;
+}
+.frame-left {
+  left: 0;
+  border-left: 1px dashed var(--frame-ink);
+  transform-origin: bottom;
+}
+.frame-corner {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--brand);
+  pointer-events: none;
+}
+.frame-corner-tl {
+  top: -3px;
+  left: -3px;
+}
+.frame-corner-tr {
+  top: -3px;
+  right: -3px;
+}
+.frame-corner-br {
+  bottom: -3px;
+  right: -3px;
+}
+.frame-corner-bl {
+  bottom: -3px;
+  left: -3px;
+}
+.frame-ruler-defs {
+  position: absolute;
+}
+#plate-ticks line {
+  stroke: var(--frame-ink);
+  stroke-width: 1px;
+}
+.frame-ruler {
+  position: absolute;
+  left: 10px;
+  width: calc(100% - 20px);
+  height: 8px;
+  pointer-events: none;
+}
+.frame-ruler-top {
+  top: 1px;
+}
+.frame-ruler-bottom {
+  bottom: 1px;
+  transform: scaleY(-1);
+}
+
+/* ---- Rows ------------------------------------------------------------------------------- */
+.plate-nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 2px 8px;
+}
+.plate-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Phones: compact pills so the whole nav keeps one line (wordmark, toggle, both pills). */
+@media (max-width: 479px) {
+  .plate-nav {
+    gap: 8px;
+  }
+  .plate-actions {
+    gap: 4px;
+  }
+  .plate-actions > button {
+    width: 28px;
+    height: 28px;
+  }
+  .plate-pill {
+    height: 28px;
+    padding-inline: 10px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 419px) {
+  .plate-pill .cta-arrow {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  .plate-nav > a:first-child {
+    zoom: 0.8;
+  }
+}
+.plate-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: 6px;
+  white-space: nowrap;
+}
+.plate-meta-page {
+  text-align: right;
+}
+@media (max-width: 639px) {
+  .plate-meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .plate-meta-center {
+    display: none;
+  }
+}
+
+.room-stage {
+  position: relative;
+  min-height: 0;
+  container: room / size;
+}
+/* Off screen or in a hidden tab, nothing on the stage keeps animating. */
+.room-stage[data-paused] *,
+.room-stage[data-paused] *::before,
+.room-stage[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+/* ---- The machine (Drawing.tsx, machine.ts) ------------------------------------------------
+   The drawing keeps its own aspect and fits the stage (container units), centred. HTML labels
+   sit over it at viewBox percentages. */
+.room-machine {
+  --aspect: 1.5;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100cqw - 1rem, (100cqh - 0.5rem) * var(--aspect), 1100px);
+  aspect-ratio: var(--aspect);
+  translate: -50% -50%;
+}
+/* Narrow stages: fit the machine's core (no floor plate) beside room for the tray labels; the
+   floor runs off and is cropped at the stage edge. */
+@container room (max-width: 700px) {
+  .room-machine {
+    --label-room: 92px;
+    --bw: min(
+      (100cqw - var(--label-room) - 8px) / var(--core-w),
+      (100cqh - 0.5rem) * var(--aspect)
+    );
+    width: var(--bw);
+    left: calc(
+      (100cqw - var(--label-room) - var(--bw) * var(--core-w)) / 2 - var(--bw) * var(--core-l)
+    );
+    translate: 0 -50%;
+  }
+}
+@media (max-width: 1023px) {
+  .room-stage {
+    overflow: clip;
+  }
+}
+.room-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ln {
+  fill: none;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.face {
+  fill: var(--background);
+}
+.ln-strong {
+  stroke: var(--ink-strong);
+}
+.ln-dim {
+  stroke: var(--ink-dim);
+}
+.ln-faint {
+  stroke: var(--ink-faint);
+}
+.ln-sage {
+  stroke: var(--brand);
+}
+.ln-dashed {
+  stroke-dasharray: 2 3;
+}
+.room-label {
+  position: absolute;
+  translate: -50% -100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  text-transform: lowercase;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.room-label-side {
+  translate: 10px -50%;
+}
+
+/* ---- Envelopes and trays (SortingRoom.tsx): the interactive parts ------------------------ */
+.env {
+  outline: none;
+  touch-action: none;
+}
+.env-hit,
+.tray-area {
+  fill: transparent;
+  stroke: none;
+  pointer-events: none;
+}
+.env[data-sortable] .env-hit,
+.tray-hit[data-armed] .tray-area {
+  pointer-events: all;
+}
+.env-ink {
+  stroke: var(--ink-strong);
+  transition: stroke var(--dur-base) var(--ease-out);
+}
+.env-ink-dim {
+  stroke: var(--ink-dim);
+  transition: stroke var(--dur-base) var(--ease-out);
+}
+@media (hover: hover) {
+  .env[data-sortable]:hover .env-ink {
+    stroke: var(--foreground);
+  }
+}
+/* The selected envelope is drawn in sage. */
+.env[data-selected] .env-ink,
+.env[data-selected] .env-ink-dim {
+  stroke: var(--brand);
+}
+.env[data-hidden] {
+  opacity: 0;
+}
+/* Without JS (or before it), the prerendered envelopes still appear once the entrance is over. */
+.room-stage:not([data-engine]) .env[data-hidden] {
+  animation: landing-show 1ms linear 2600ms both;
+}
+@keyframes landing-show {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* Focus: the app's 2px ring, drawn around the envelope or the tray. */
+.env-ring,
+.tray-ring {
+  fill: none;
+  stroke: var(--ring);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+}
+.env:focus-visible .env-ring,
+.tray-hit:focus-visible .tray-ring {
+  opacity: 1;
+}
+.tray-hit {
+  outline: none;
+}
+/* Trays brighten while an envelope is picked up, and the one under a drag brightest. */
+.tray-front .ln {
+  transition: stroke var(--dur-base) var(--ease-out);
+}
+.tray-front[data-target] .ln-dim,
+.tray-front[data-target] .ln-faint {
+  stroke: var(--ink-strong);
+}
+.tray-front[data-hover] .ln-dim,
+.tray-front[data-hover] .ln-faint {
+  stroke: var(--foreground);
+}
+/* The picked-up envelope's tag. */
+.room-leader {
+  position: absolute;
+  width: 0;
+  border-left: 1px solid var(--ink-dim);
+  pointer-events: none;
+}
+.room-tag {
+  position: absolute;
+  translate: -50% calc(-100% - 4px);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--foreground);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-tag,
+  .room-leader {
+    animation: landing-fade-up var(--dur-base) var(--ease-out) both;
+  }
+}
+
+/* ---- The texture (Texture.tsx) ----------------------------------------------------------
+   Fictional payment strings at very low contrast; a sage copy shows inside a hard-edged
+   circle under the pointer (usePointerReveal). Touch and reduced motion: the base only. */
+.room-texture {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.room-texture > pre {
+  position: absolute;
+  inset: -4px 0 0 0;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  white-space: pre;
+}
+.room-texture-base {
+  color: color-mix(in srgb, var(--foreground) 6%, var(--background));
+}
+.room-texture-reveal {
+  display: none;
+  color: color-mix(in srgb, var(--brand) 40%, var(--background));
+  mask-image: radial-gradient(
+    circle at var(--reveal-x, -200px) var(--reveal-y, -200px),
+    #000 calc(var(--reveal-r, 0px) - 0.5px),
+    transparent var(--reveal-r, 0px)
+  );
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .room-texture-reveal {
+    display: block;
+  }
+}
+@media (max-width: 1023px) {
+  .room-texture-base {
+    color: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  }
+}
+
+/* Plain lowercase mono (no tracking), for the live caption. */
+.label-plain {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  text-transform: lowercase;
+  color: var(--muted-foreground);
+}
+.room-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 1rem;
+  padding-block: 8px 10px;
+  border-top: 1px dashed var(--frame-ink);
+}
+.room-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+.room-caption-line {
+  min-width: 0;
+  white-space: nowrap;
+}
+.room-count {
+  margin-left: auto;
+}
+.room-caption-text {
+  display: inline-block;
+}
+.room-count-n {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  min-width: 1ch;
+  text-align: center;
+  color: var(--foreground);
+}
+.count-roll {
+  display: inline-block;
+}
+.room-reset {
+  font: inherit;
+  color: var(--foreground);
+  text-decoration: underline dashed;
+  text-decoration-color: var(--frame-ink);
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  outline: none;
+}
+.room-reset:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.room-reset:disabled {
+  color: var(--muted-foreground);
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-caption-text {
+    animation: landing-fade-up var(--dur-base) var(--ease-out) both;
+  }
+  .count-roll {
+    animation: count-roll 260ms var(--ease-out) both;
+  }
+}
+@keyframes count-roll {
+  from {
+    opacity: 0;
+    transform: translateY(-90%);
+  }
+}
+
+/* ---- Headline band: the headline bottom-left, the subline bottom-right on its baseline. ---- */
+.plate-headline {
+  display: grid;
+  gap: 0.75rem 3rem;
+  padding-block: 4px 14px;
+}
+@media (min-width: 1024px) {
+  .plate-headline {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: last baseline;
+  }
+}
 .landing-headline {
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: -0.05em;
   line-height: 0.92;
-  font-variant-numeric: lining-nums proportional-nums;
-  /* Phones and tablets. "Know where" is 5.5em wide, so 17.5cqi always fits the copy column;
-     short-but-wide screens are held by the height term. */
-  font-size: clamp(40px, min(12.5vw, 17.5cqi, 11dvh), 112px);
+  font-size: clamp(44px, min(7vw, 13dvh), 124px);
   text-wrap: balance;
 }
-@media (min-width: 1024px) {
+.landing-break {
+  display: none;
+}
+@media (min-width: 640px) {
   .landing-headline {
-    font-size: clamp(56px, min(9.5vw, 17.5cqi, 19dvh), 156px);
+    text-wrap: nowrap;
+  }
+  .landing-break {
+    display: inline;
   }
 }
-/* Each line is a mask the words rise into. The line box is 0.92em, but caps and ascenders sit
-   inside it at this leading, so nothing is cropped at rest. */
-.landing-line {
-  display: block;
+/* Each word is its own mask; the word rises into it. Padding keeps descenders unclipped. */
+.landing-mask {
+  display: inline-block;
   overflow: hidden;
-  white-space: nowrap;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+  vertical-align: top;
 }
 .landing-word {
   display: inline-block;
 }
-.landing-subline {
-  max-width: 44ch;
-  font-size: clamp(16px, 1.25vw, 18px);
+.plate-subline {
+  max-width: 32ch;
+  font-size: 15px;
   line-height: 1.5;
   text-wrap: pretty;
 }
-/* Phones: the subline is three lines, but near 412px the fallback font fits it in two, so the
-   web font's arrival would push everything under it down a line. Reserving three keeps it still. */
-@media (max-width: 639px) {
-  .landing-subline {
-    min-height: calc(3 * 1.5em);
-  }
-}
 
-/* ---- The stage -----------------------------------------------------------------------------
-   The arch box stands on the footer's hairline, centred in the stage. Its width follows the
-   stage (never under 340px or the full width, never over 480px); its height is the stage's,
-   up to 1.6 times the width. Everything inside scales with the arch (container units). */
-.landing-stage {
-  /* The arch's width (resolved where it is used, against the stage container). */
-  --aw: min(100cqw, max(76cqh, min(100cqw, 340px)), 480px);
-}
-.landing-arch {
-  position: absolute;
-  bottom: 0;
-  left: calc(50% - var(--aw) / 2);
-  width: var(--aw);
-  height: min(100cqh - 0.5rem, var(--aw) * 1.6);
-  container: arch / size;
-}
-/* Desktop: the arch stands at the stage's right, so the rings run off the viewport's edge
-   rather than into the headline. */
-@media (min-width: 1024px) {
-  .landing-stage {
-    --aw: min(100cqw - 1rem, max(76cqh, 340px), 480px);
-  }
-  .landing-arch {
-    left: auto;
-    right: 1rem;
-  }
-}
-
-/* The display card (LandingCard.tsx, desktop only): over the arch's lower-right edge, a fifth
-   of it outside the frame, turned -6 degrees. Its own parallax and highlight are CardFace's. */
-.landing-card {
-  --cw: min(240px, var(--aw) * 0.5);
-  position: absolute;
-  z-index: 1;
-  width: var(--cw);
-  right: calc(1rem - var(--cw) * 0.12);
-  bottom: clamp(1rem, 5cqh, 3rem);
-  transform: rotate(-6deg);
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-entrance] .landing-card-enter {
-    animation: landing-card-in var(--ms) var(--ease-out) var(--at) both;
-  }
-}
-@keyframes landing-card-in {
-  from {
-    opacity: 0;
-    transform: translate(12px, 18px);
-  }
-}
-
-/* Line art (ArchArt.tsx): the frame a little stronger than the rings, both far below the text.
-   `--d` is each line's parallax depth; --px / --py come from useParallax (mouse only). */
-.landing {
-  --arch-ink: color-mix(in srgb, var(--foreground) 26%, var(--background));
-  --ring-ink: color-mix(in srgb, var(--foreground) 13%, var(--background));
-}
-.landing-art {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-  pointer-events: none;
-  z-index: -1;
-}
-.landing-frame,
-.landing-ring {
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  transform: translate(calc(var(--px, 0) * var(--d, 0px)), calc(var(--py, 0) * var(--d, 0px)));
-}
-.landing-frame {
-  stroke: var(--arch-ink);
-}
-.landing-ring {
-  stroke: var(--ring-ink);
-  opacity: var(--ring-o, 1);
-}
-.landing-node {
-  fill: var(--ring-ink);
-  stroke: none;
-}
-
-.landing-arch-content {
-  position: absolute;
-  inset: 0;
+.plate-footer {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  /* The avatar sits in the dome; on short arches the top padding gives way first. */
-  padding: min(24cqw, 14cqh) max(1rem, 6.5cqw) 0;
-}
-
-.landing-avatar {
-  flex: none;
-  width: clamp(48px, min(23cqw, 16cqh), 108px);
-  aspect-ratio: 1;
-}
-.landing-blob {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* ---- Demo rows (DemoRows.tsx): the app's transaction rows, compact. `.txn-row`, `.add-chip`
-   and `.row-wash` are the app's own (index.css). One line from a 420px arch, two below. */
-.landing-rows {
-  width: 100%;
-  margin-top: clamp(0.5rem, 4cqh, 1.75rem);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
   border-top: 1px solid var(--hairline);
-}
-.landing-row {
-  display: grid;
-}
-/* Each row is its own stacking context (`.txn-row`): the open one rises over its neighbours. */
-.landing-row[data-open] {
-  z-index: 20;
-}
-.landing-subject,
-.landing-parsed {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-.landing-parsed {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 0.75rem;
-  row-gap: 0.125rem;
-  padding-block: 0.375rem 0.25rem;
-}
-/* Two-line rows (narrow arches) keep the chip's pill a little shorter. */
-.landing-category > button {
-  height: 1.75rem;
-}
-.landing-vendor {
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 15px;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-}
-.landing-amount {
-  font-size: 13px;
-  text-align: right;
-}
-.landing-category {
-  grid-column: 1 / -1;
-  margin-left: -0.625rem;
-  min-width: 0;
-}
-@container arch (width >= 420px) {
-  .landing-parsed {
-    grid-template-columns: minmax(0, 1fr) auto 10.75rem;
-    min-height: 48px;
-    padding-block: 0.25rem;
-  }
-  .landing-category {
-    grid-column: auto;
-    margin-left: 0.25rem;
-  }
-  .landing-category > button {
-    height: 2rem;
-  }
-}
-/* The raw alert subject, scanned, then swapped for the parsed row (entrance only). */
-.landing-subject {
-  position: relative;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
+  padding-block: 8px 12px;
   font-size: 11px;
-  opacity: 0;
-  pointer-events: none;
+  line-height: 1.4;
 }
-.landing-scan {
-  position: absolute;
-  inset: 0.375rem auto 0.375rem 0;
-  width: 34%;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--brand) 16%, transparent);
-  opacity: 0;
+.plate-footer-line {
+  white-space: nowrap;
+  font-size: min(11px, calc((100vw - 4rem) / 34));
 }
-
-/* The hint, the reset control and the rotating line. */
-.landing-footnote {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  margin-top: clamp(0.5rem, 3cqh, 1.25rem);
-  min-height: 1.5rem;
-}
-.landing-reset {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--dur-base) var(--ease-out),
-    visibility 0s linear var(--dur-base);
-}
-.landing-reset[data-shown] {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity var(--dur-base) var(--ease-out);
-}
-.landing-rotating-slot {
-  width: 100%;
-  margin-top: 0.25rem;
-}
-.landing-rotating {
-  display: grid;
-  font-size: 11px;
-  line-height: 1.5;
-  text-align: center;
-  min-height: 1.5em;
-}
-.landing-rotating > span {
-  grid-area: 1 / 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .line-in {
-    animation: line-in 250ms var(--ease-out) both;
-  }
-  .line-out {
-    animation: line-out 250ms var(--ease-out) both;
-  }
-  .chip-in {
-    animation: chip-in var(--dur-base) var(--ease-out) both;
-  }
-  .chip-out {
-    animation: chip-out var(--dur-base) var(--ease-out) both;
-  }
-}
-.line-out {
-  opacity: 0;
-}
-@keyframes line-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@keyframes line-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-.chip-out {
-  opacity: 0;
-  pointer-events: none;
-}
-@keyframes chip-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes chip-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-/* The category menu: the app's popover surface (hairline, no shadow) and its open. */
-@media (prefers-reduced-motion: no-preference) {
-  .landing-menu {
-    animation: menu-in var(--dur-base) var(--ease-out) both;
-  }
-}
-@keyframes menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-
-/* What gives way when the stage is short: the card (Stage.tsx), then the third row, then the
-   rotating line. */
-@container arch (height < 400px) {
-  .landing-row[data-index='2'] {
-    display: none;
-  }
-}
-@container arch (height < 330px) {
-  .landing-rotating-slot {
-    display: none;
-  }
-}
-
-/* Off screen or in a hidden tab, nothing on the stage keeps animating (the avatar's idle
-   loops included). */
-.landing-stage[data-paused] *,
-.landing-stage[data-paused] *::before,
-.landing-stage[data-paused] *::after {
-  animation-play-state: paused !important;
-}
-
-/* Short phones: the copy's spacing tightens so the stage keeps its room. */
-@media (max-width: 1023px) and (max-height: 720px) {
-  .landing-copy {
-    padding-block: 0 1rem;
-  }
-  .landing-eyebrow {
-    margin-bottom: 0.75rem;
-  }
-  .landing-subline {
-    margin-top: 0.75rem;
-  }
-  .landing-copy-ctas {
-    margin-top: 1rem;
-  }
-}
-
-/* The footer's trust line stays on one line on phones: 56 mono characters (0.6em each). */
-.landing-footer-line {
-  font-size: min(11px, calc((100vw - 2rem) / 34));
+.plate-footer-legal {
+  display: none;
   white-space: nowrap;
 }
 @media (min-width: 640px) {
-  .landing-footer-line {
+  .plate-footer-line {
     font-size: 11px;
+  }
+  .plate-footer-legal {
+    display: block;
   }
 }
 
-/* ---- Call-to-action pills ---------------------------------------------------------------
-   The Button's own hover and press (scale 0.98). The primary pill's arrow nudges 3px. */
+/* The primary pill's arrow nudges 3px; the Button's own hover and press (scale 0.98). */
 .cta-arrow {
   transition: transform var(--dur-base) var(--ease-out);
 }
@@ -453,82 +587,40 @@
    Each element carries its own --at (delay) and --ms (duration). React adopts the prerendered
    shell's nodes (hydration), so an entrance under way simply carries on. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-entrance] .landing-enter,
-  [data-entrance] .landing-cta {
+  [data-entrance] .landing-enter {
     animation: landing-fade-up var(--ms) var(--ease-out) var(--at) both;
   }
-}
-@media (prefers-reduced-motion: no-preference) {
   [data-entrance] .landing-word {
     animation: landing-rise var(--ms) var(--ease-out) var(--at) both;
   }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-entrance] .landing-pop {
-    animation: landing-pop var(--ms) var(--ease-out) var(--at) both;
+  [data-entrance] .frame-top,
+  [data-entrance] .frame-bottom {
+    animation: frame-x var(--ms) var(--ease-out) var(--at) both;
   }
-  [data-entrance] .landing-frame {
-    stroke-dasharray: 1;
-    animation: landing-draw var(--ms) var(--ease-out) var(--at) both;
+  [data-entrance] .frame-left,
+  [data-entrance] .frame-right {
+    animation: frame-y var(--ms) var(--ease-out) var(--at) both;
   }
-  [data-entrance] .landing-ring {
+  [data-entrance] .frame-corner {
+    animation: frame-pop var(--ms) var(--ease-out) var(--at) both;
+  }
+  [data-entrance] .frame-ruler {
+    animation: ruler-in var(--ms) var(--ease-out) var(--at) both;
+  }
+  /* A slow first visit: the headline waits, unpainted, until the display font is in
+     (prerender-landing.ts), then rises; its arrival moves nothing on screen. */
+  /* The machine draws itself (a growing dash, pathLength 1); faces fill in behind. */
+  [data-entrance] .m-part .ln-draw {
+    animation:
+      m-draw var(--ms) var(--ease-out) var(--at) both,
+      m-fill var(--ms) linear var(--at) both;
+  }
+  [data-entrance] .m-part .ln-dashed {
     animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
   }
-  [data-entrance] .landing-row {
-    animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
+  [data-entrance] .room-enter {
+    animation: landing-fade 320ms var(--ease-out) 1050ms both;
   }
-  /* The subject shows from the row's start (filled backwards), then hands over to the parsed
-     row at --at. The scan sweeps across it in between. */
-  [data-entrance] .landing-subject {
-    animation: landing-out var(--ms) var(--ease-out) var(--at) both;
-  }
-  [data-entrance] .landing-scan {
-    animation: landing-scan var(--scan-ms) var(--ease-out) var(--scan-at) both;
-  }
-  [data-entrance] .landing-parsed {
-    animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
-  }
-}
-@keyframes landing-pop {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.92);
-  }
-}
-@keyframes landing-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes landing-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes landing-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-@keyframes landing-scan {
-  from {
-    opacity: 1;
-    transform: translateX(-100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(300%);
-  }
-}
-/* A slow first visit: the headline waits, unpainted, until the display font is in
-   (prerender-landing.ts), then rises; its arrival moves nothing on screen. */
-@media (prefers-reduced-motion: no-preference) {
   .fonts-pending [data-entrance] .landing-headline {
     visibility: hidden;
   }
@@ -536,18 +628,30 @@
     animation-play-state: paused;
   }
 }
-
-/* The subline rises from faint rather than from nothing: it is on screen from the first paint
-   (so it is the page's largest content then, not only once the web font swaps in). */
-@media (prefers-reduced-motion: no-preference) {
-  [data-entrance] .landing-subline {
-    animation-name: landing-rise-soft;
+@keyframes landing-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
-@keyframes landing-rise-soft {
+/* The dash grows along the path (pathLength 1) and ends as a solid line, whatever the
+   non-scaling stroke does to dash lengths. */
+@keyframes m-draw {
   from {
-    opacity: 0.3;
-    transform: translateY(8px);
+    stroke-dasharray: 0 1;
+  }
+  to {
+    stroke-dasharray: 1 0;
+  }
+}
+@keyframes m-fill {
+  from {
+    fill-opacity: 0;
+  }
+}
+@keyframes landing-fade {
+  from {
+    opacity: 0;
   }
 }
 @keyframes landing-rise {
@@ -555,9 +659,23 @@
     transform: translateY(105%);
   }
 }
-@keyframes landing-fade-up {
+@keyframes frame-x {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    transform: scaleX(0);
+  }
+}
+@keyframes frame-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes frame-pop {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes ruler-in {
+  from {
+    clip-path: inset(0 100% 0 0);
   }
 }

@@ -14,27 +14,28 @@ export const SPRING = { type: 'spring', stiffness: 380, damping: 32 } as const;
 export const COUNT_SECONDS = 0.6;
 
 /**
- * The landing's entrance (landing/), in ms from first paint. It plays once per page load and
- * not at all under reduced motion. The ONLY durations allowed past the 320ms ceiling.
+ * The landing's entrance (landing/), in ms from first paint: about 2s, once per page load, never
+ * under reduced motion. The ONLY durations allowed past the 320ms ceiling.
  */
 export const SCENE = {
-  /** The nav fades in. */
-  nav: { at: 0, ms: 320 },
-  /** Headline: each line is masked; its words slide up one after another. */
-  headline: { at: 80, ms: 520, wordStagger: 60 },
-  /** Subline, then the call-to-action pills, a short stagger after the headline. */
-  subline: { at: 360, ms: 420 },
-  ctas: { at: 440, ms: 420, stagger: 60 },
-  /** The stage: the arch draws itself, then the concentric arches fade in. */
-  arch: { at: 160, ms: 900 },
-  rings: { at: 760, ms: 600 },
-  avatar: { at: 420, ms: 420 },
-  /** Each demo row: the raw alert subject, a scan sweeping across it, then the parsed row. */
-  rows: { at: 560, stagger: 140, fadeMs: 160, scanAt: 60, scanMs: 420, swapMs: 200 },
-  /** Desktop only: the card face slides in over the arch's lower-right edge. */
-  card: { at: 1180, ms: 520 },
-  /** The hint and the rotating line under the rows. */
-  footnote: { at: 1400, ms: 220 },
+  /** The plate: dashed edges draw out from the corners, the corner squares pop, the rulers. */
+  frame: { at: 0, ms: 620 },
+  corners: { at: 0, ms: 260 },
+  rulers: { at: 180, ms: 520 },
+  nav: { at: 120, ms: 320 },
+  /** The machine draws itself in order (stroke-dashoffset). */
+  belt: { at: 260, ms: 520 },
+  inbox: { at: 480, ms: 420 },
+  archOuter: { at: 660, ms: 480 },
+  archInner: { at: 900, ms: 360 },
+  trays: { at: 960, ms: 400, stagger: 70 },
+  /** Envelopes drop through the inbox slot one by one, then slide to their place. */
+  drop: { at: 1150, stagger: 160, fallMs: 300, slideMs: 460 },
+  /** Headline words rise in their masks, then the subline, meta row and caption fade in. */
+  headline: { at: 620, ms: 520, wordStagger: 60 },
+  subline: { at: 1100, ms: 360 },
+  meta: { at: 1250, ms: 320 },
+  caption: { at: 1400, ms: 320 },
   /** Everything above has settled. */
-  done: 1620,
+  done: 2150,
 } as const;

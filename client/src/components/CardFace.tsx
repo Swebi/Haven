@@ -46,8 +46,6 @@ export function CardFace({
   active,
   radio,
   onRename,
-  mark,
-  showcase = false,
 }: {
   account: Account;
   selected: boolean;
@@ -55,10 +53,6 @@ export function CardFace({
   active: boolean;
   radio: RadioProps;
   onRename: (id: string, nickname: string | null) => Promise<void>;
-  /** Drawn in place of the bank's logo (the landing's display card shows the Haven mark). */
-  mark?: ReactNode;
-  /** A display card (the landing): the front only, no details button, no flip. */
-  showcase?: boolean;
 }) {
   const reduced = useReducedMotion();
   const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)');
@@ -112,7 +106,7 @@ export function CardFace({
   }
 
   function onFrontKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (showcase || !active || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (!active || (e.key !== 'Enter' && e.key !== ' ')) return;
     // Handled here, so the radiogroup does not also treat Space as a selection.
     e.preventDefault();
     e.stopPropagation();
@@ -187,11 +181,7 @@ export function CardFace({
                 'absolute inset-0 cursor-pointer rounded-[inherit] select-none focus-visible:outline-offset-[3px]',
               )}
             >
-              {mark ? (
-                <span className="absolute top-[5.5cqw] left-[6cqw]">{mark}</span>
-              ) : (
-                <BankMark bank={a.bank} className="absolute top-[5.5cqw] left-[6cqw]" />
-              )}
+              <BankMark bank={a.bank} className="absolute top-[5.5cqw] left-[6cqw]" />
               <span className="text-card-ink-muted absolute top-[6cqw] right-[6cqw] font-mono text-[max(10px,3.4cqw)] lowercase">
                 {credit ? 'credit' : 'debit'}
               </span>
@@ -211,47 +201,45 @@ export function CardFace({
           </motion.div>
 
           {/* Back: the magnetic stripe, then the details and rename. */}
-          {!showcase && (
-            <motion.div
-              ref={back}
-              inert={!flipped}
-              tabIndex={-1}
-              role="group"
-              aria-label={`${bank.name} ${KIND_LABEL[a.kind]} details. escape to flip back.`}
-              className={cn(faceBase, FOCUS_RING, !reduced && '[transform:rotateY(180deg)]')}
-              style={{ backgroundColor: surface }}
-              initial={false}
-              animate={{ opacity: reduced && !flipped ? 0 : 1 }}
-              transition={{ duration: DURATION.fast }}
-            >
-              <span
-                aria-hidden="true"
-                className="bg-card-stripe border-card-ink/10 absolute inset-x-0 top-[6cqw] h-[11cqw] border-y"
-              />
-              <div className="absolute inset-x-[6cqw] top-[21cqw] bottom-[4.5cqw] flex flex-col justify-between font-mono text-[max(10px,3.1cqw)] leading-snug">
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[4cqw] pr-[8cqw]">
-                  <div className="min-w-0">
-                    <p className="font-display truncate text-[max(11px,3.5cqw)] font-medium">
-                      {bank.name}
-                    </p>
-                    <p className="text-card-ink-muted">{KIND_LABEL[a.kind]}</p>
-                    <p className="tabular-nums">{maskLast4(a.last4)}</p>
-                  </div>
-                  <AccountFacts account={a} tone="card" />
+          <motion.div
+            ref={back}
+            inert={!flipped}
+            tabIndex={-1}
+            role="group"
+            aria-label={`${bank.name} ${KIND_LABEL[a.kind]} details. escape to flip back.`}
+            className={cn(faceBase, FOCUS_RING, !reduced && '[transform:rotateY(180deg)]')}
+            style={{ backgroundColor: surface }}
+            initial={false}
+            animate={{ opacity: reduced && !flipped ? 0 : 1 }}
+            transition={{ duration: DURATION.fast }}
+          >
+            <span
+              aria-hidden="true"
+              className="bg-card-stripe border-card-ink/10 absolute inset-x-0 top-[6cqw] h-[11cqw] border-y"
+            />
+            <div className="absolute inset-x-[6cqw] top-[21cqw] bottom-[4.5cqw] flex flex-col justify-between font-mono text-[max(10px,3.1cqw)] leading-snug">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-[4cqw] pr-[8cqw]">
+                <div className="min-w-0">
+                  <p className="font-display truncate text-[max(11px,3.5cqw)] font-medium">
+                    {bank.name}
+                  </p>
+                  <p className="text-card-ink-muted">{KIND_LABEL[a.kind]}</p>
+                  <p className="tabular-nums">{maskLast4(a.last4)}</p>
                 </div>
-                <div>
-                  <RenameControl account={a} onRename={onRename} tone="card" />
-                </div>
+                <AccountFacts account={a} tone="card" />
               </div>
-            </motion.div>
-          )}
+              <div>
+                <RenameControl account={a} onRename={onRename} tone="card" />
+              </div>
+            </div>
+          </motion.div>
         </motion.div>
 
         {/* Selection draws over the face's own border (radius 4.5% of the width). After the
             faces in the DOM, so it paints on top of their opaque surface. */}
         <SelectionRing show={selected} radius="4.4%" />
 
-        {active && !showcase && (
+        {active && (
           <button
             type="button"
             aria-label={

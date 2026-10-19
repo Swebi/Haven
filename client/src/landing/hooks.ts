@@ -9,7 +9,7 @@ function subscribeVisibility(onChange: () => void) {
 
 /**
  * True while the element is on screen and the tab is visible. Everything that keeps moving on
- * the landing (the rotating line, auto-play, the avatar's idle loops) runs only while it is.
+ * the landing (auto-play, envelopes in flight, the reveal) runs only while it is.
  */
 export function useActive(ref: RefObject<Element | null>): boolean {
   const hidden = useSyncExternalStore(
@@ -33,62 +33,71 @@ export function useActive(ref: RefObject<Element | null>): boolean {
   return onScreen && !hidden;
 }
 
-/** The element's content-box size, updated on resize only. */
-export function useSize(ref: RefObject<Element | null>): { w: number; h: number } {
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const box = entries[entries.length - 1]?.contentRect;
-      if (box) setSize({ w: Math.round(box.width), h: Math.round(box.height) });
-    });
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-    };
-  }, [ref]);
-  return size;
-}
-
-/** Eased pursuit of the pointer, per frame. */
-const FOLLOW = 0.09;
+/** The reveal circle's radius, px. */
+const REVEAL_RADIUS = 80;
 
 /**
- * Pointer parallax without re-rendering: the pointer's position over the viewport (-1..1 on
- * each axis) eases into `--px` / `--py` on `ref`, written at most once per animation frame.
- * Line art reads them at its own depth (landing.css). Mouse only, so touch never moves it;
- * the loop stops as soon as it settles, so a still pointer costs nothing.
+ * The texture's cursor reveal: the pointer's position over the stage goes into `--reveal-x` /
+ * `--reveal-y` (and `--reveal-r` while it is over the stage), written at most once per frame.
+ * Mouse only. The stage's box is read on enter and on resize, never in the move handler; the
+ * listeners are passive and scoped to the stage.
  */
-export function useParallax(ref: RefObject<HTMLElement | null>, enabled: boolean): void {
+export function usePointerReveal(ref: RefObject<HTMLElement | null>, enabled: boolean): void {
   useEffect(() => {
     const el = ref.current;
     if (!el || !enabled) return;
-    let target = { x: 0, y: 0 };
-    const now = { x: 0, y: 0 };
+    let box = el.getBoundingClientRect();
     let frame = 0;
-    const tick = () => {
-      now.x += (target.x - now.x) * FOLLOW;
-      now.y += (target.y - now.y) * FOLLOW;
-      el.style.setProperty('--px', now.x.toFixed(4));
-      el.style.setProperty('--py', now.y.toFixed(4));
-      const settled = Math.abs(target.x - now.x) < 0.001 && Math.abs(target.y - now.y) < 0.001;
-      frame = settled ? 0 : requestAnimationFrame(tick);
+    let x = 0;
+    let y = 0;
+    let on = false;
+    const write = () => {
+      frame = 0;
+      el.style.setProperty('--reveal-x', `${String(Math.round(x))}px`);
+      el.style.setProperty('--reveal-y', `${String(Math.round(y))}px`);
+      el.style.setProperty('--reveal-r', on ? `${String(REVEAL_RADIUS)}px` : '0px');
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(write);
+    };
+    const onEnter = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      box = el.getBoundingClientRect();
+      on = true;
+      x = e.clientX - box.left;
+      y = e.clientY - box.top;
+      schedule();
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
-      target = {
-        x: (e.clientX / window.innerWidth) * 2 - 1,
-        y: (e.clientY / window.innerHeight) * 2 - 1,
-      };
-      if (!frame) frame = requestAnimationFrame(tick);
+      on = true;
+      x = e.clientX - box.left;
+      y = e.clientY - box.top;
+      schedule();
     };
-    window.addEventListener('pointermove', onMove, { passive: true });
+    const onLeave = () => {
+      on = false;
+      schedule();
+    };
+    const ro = new ResizeObserver(() => {
+      box = el.getBoundingClientRect();
+    });
+    ro.observe(el);
+    const onScroll = () => {
+      box = el.getBoundingClientRect();
+    };
+    el.addEventListener('pointerenter', onEnter, { passive: true });
+    el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerleave', onLeave, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerenter', onEnter);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('scroll', onScroll);
+      ro.disconnect();
       cancelAnimationFrame(frame);
-      el.style.removeProperty('--px');
-      el.style.removeProperty('--py');
+      el.style.removeProperty('--reveal-r');
     };
   }, [ref, enabled]);
 }

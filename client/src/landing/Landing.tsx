@@ -48,14 +48,21 @@ export function Landing() {
           style={scene(SCENE.meta.at, SCENE.meta.ms)}
         >
           <span>{COPY.meta.fig}</span>
-          <span className="plate-meta-center">{COPY.meta.center}</span>
-          <span className="plate-meta-page">{COPY.meta.page}</span>
+          <span>{COPY.meta.page}</span>
         </div>
 
         <SortingRoom play={play} elapsed={elapsed} />
 
         <section className="plate-headline" aria-labelledby="landing-headline">
-          <Headline />
+          <div>
+            <p
+              className="plate-eyebrow label-plain landing-enter"
+              style={scene(SCENE.meta.at, SCENE.meta.ms)}
+            >
+              {COPY.eyebrow}
+            </p>
+            <Headline />
+          </div>
           <p
             className="plate-subline landing-enter text-muted-foreground"
             style={scene(SCENE.subline.at, SCENE.subline.ms)}
@@ -75,8 +82,8 @@ export function Landing() {
 
 /**
  * The plate's furniture: a dashed hairline frame that draws out from its corners, a small sage
- * square on each corner, and ruler ticks along the top and bottom (an SVG pattern: 1px every
- * 9px, every tenth taller). Decorative only.
+ * square on each corner, and faint ruler ticks along the top and bottom (an SVG pattern: 1px
+ * every 12px, every tenth taller). Decorative only.
  */
 function Frame() {
   const edge = (side: string) => (
@@ -101,9 +108,9 @@ function Frame() {
       {edge('left')}
       <svg className="frame-ruler-defs" aria-hidden="true" width="0" height="0">
         <defs>
-          <pattern id="plate-ticks" width="90" height="8" patternUnits="userSpaceOnUse">
+          <pattern id="plate-ticks" width="120" height="7" patternUnits="userSpaceOnUse">
             {Array.from({ length: 10 }, (_, i) => (
-              <line key={i} x1={i * 9 + 0.5} x2={i * 9 + 0.5} y1="0" y2={i === 0 ? 8 : 4} />
+              <line key={i} x1={i * 12 + 0.5} x2={i * 12 + 0.5} y1="0" y2={i === 0 ? 7 : 4} />
             ))}
           </pattern>
         </defs>

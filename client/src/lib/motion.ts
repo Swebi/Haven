@@ -29,13 +29,12 @@ export const SCENE = {
   archOuter: { at: 660, ms: 480 },
   archInner: { at: 900, ms: 360 },
   trays: { at: 960, ms: 400, stagger: 70 },
-  /** Envelopes drop through the inbox slot one by one, then slide to their place. */
-  drop: { at: 1150, stagger: 160, fallMs: 300, slideMs: 460 },
   /** Headline words rise in their masks, then the subline, meta row and caption fade in. */
   headline: { at: 620, ms: 520, wordStagger: 60 },
   subline: { at: 1100, ms: 360 },
   meta: { at: 1250, ms: 320 },
+  /** The status line under the machine. */
   caption: { at: 1400, ms: 320 },
-  /** Everything above has settled. */
-  done: 2150,
+  /** Everything above has settled: the ambient loop (landing/ambient.ts) starts here. */
+  done: 1900,
 } as const;

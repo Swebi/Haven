@@ -1,18 +1,51 @@
 /* The landing, "fig 1: the sorting room" (Landing.tsx). One viewport drawn like a technical
-   plate: a dashed frame inset 12px, then nav, meta row, the stage, its caption, the headline
-   band and the footer. No page scroll; below 540px of height it scrolls instead of clipping.
-   Colours are the app's tokens mixed into three ink levels; nothing here adds a colour. */
+   plate, with the app's room to breathe: a dashed frame near the viewport edge, then three calm
+   bands (nav and meta row; the stage and its status line; the headline and footer) inside the
+   app's content width. Spacing separates the bands, not lines. No page scroll; below 540px of
+   height it scrolls instead of clipping. Colours are the app's tokens mixed into ink levels;
+   nothing here adds a colour. */
 
 .landing {
   --ink-strong: color-mix(in srgb, var(--foreground) 80%, var(--background));
   --ink-dim: color-mix(in srgb, var(--foreground) 46%, var(--background));
   --ink-faint: color-mix(in srgb, var(--foreground) 20%, var(--background));
   --frame-ink: color-mix(in srgb, var(--foreground) 30%, var(--background));
+  --tick-ink: color-mix(in srgb, var(--foreground) 18%, var(--background));
+
+  /* The frame's inset, and the content's side padding inside it (desktop 56, 1024 40, phones 20). */
+  --frame-inset: 12px;
+  --pad-x: 20px;
+  /* The vertical rhythm, on the app's 8px scale at 900px of height, scaled down on shorter
+     screens (each value is clamp(half, its share of the height, itself)). */
+  --s-nav-top: clamp(14px, 3.11dvh, 28px);
+  --s-nav-meta: clamp(16px, 4.44dvh, 40px);
+  --s-meta-stage: clamp(8px, 1.78dvh, 16px);
+  --s-stage-pad: clamp(12px, 2.67dvh, 24px);
+  /* The status line sits this far under the machine (the stage's bottom edge). */
+  --s-status: clamp(8px, 1.78dvh, 16px);
+  --s-stage-head: clamp(16px, 4.44dvh, 40px);
+  --s-eyebrow: 12px;
+  --s-head-foot: clamp(16px, 3.56dvh, 32px);
+  --s-foot-bottom: clamp(12px, 2.67dvh, 24px);
+
   height: 100dvh;
-  padding: 12px;
+  padding: var(--frame-inset);
   overflow: hidden;
 }
+@media (min-width: 640px) {
+  .landing {
+    --frame-inset: 20px;
+    --pad-x: 40px;
+  }
+}
+@media (min-width: 1280px) {
+  .landing {
+    --pad-x: 56px;
+  }
+}
 
+/* Content sits in the Ledger's content width (68rem: its max-w-6xl box less its gutters),
+   centred, never closer than --pad-x to the frame. */
 .plate {
   position: relative;
   isolation: isolate;
@@ -20,7 +53,8 @@
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
   grid-template-columns: minmax(0, 1fr);
-  padding: 12px clamp(12px, 2.2vw, 28px) 0;
+  padding-top: var(--s-nav-top);
+  padding-inline: max(var(--pad-x), (100% - 68rem) / 2);
 }
 
 /* Safety fallback for very short viewports: scroll rather than clip. */
@@ -31,10 +65,10 @@
     overflow: visible;
   }
   .plate {
-    min-height: calc(100dvh - 24px);
+    min-height: calc(100dvh - 2 * var(--frame-inset));
   }
   .room-stage {
-    height: 320px;
+    height: 340px;
   }
 }
 
@@ -102,14 +136,14 @@
   position: absolute;
 }
 #plate-ticks line {
-  stroke: var(--frame-ink);
+  stroke: var(--tick-ink);
   stroke-width: 1px;
 }
 .frame-ruler {
   position: absolute;
   left: 10px;
   width: calc(100% - 20px);
-  height: 8px;
+  height: 7px;
   pointer-events: none;
 }
 .frame-ruler-top {
@@ -120,12 +154,11 @@
   transform: scaleY(-1);
 }
 
-/* ---- Rows ------------------------------------------------------------------------------- */
+/* ---- Band 1: nav and meta row ------------------------------------------------------------ */
 .plate-nav {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding-block: 2px 8px;
 }
 .plate-actions {
   margin-left: auto;
@@ -162,62 +195,54 @@
   }
 }
 .plate-meta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
+  justify-content: space-between;
   gap: 1rem;
-  padding-block: 6px;
+  margin-top: var(--s-nav-meta);
   white-space: nowrap;
 }
-.plate-meta-page {
-  text-align: right;
-}
-@media (max-width: 639px) {
-  .plate-meta {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .plate-meta-center {
-    display: none;
-  }
-}
 
+/* ---- Band 2: the stage and its status line ---------------------------------------------- */
 .room-stage {
   position: relative;
   min-height: 0;
+  margin-top: var(--s-meta-stage);
+  padding-top: var(--s-stage-pad);
   container: room / size;
 }
-/* Off screen or in a hidden tab, nothing on the stage keeps animating. */
+/* Off screen, in a hidden tab or paused, nothing on the stage keeps animating. */
 .room-stage[data-paused] *,
 .room-stage[data-paused] *::before,
 .room-stage[data-paused] *::after {
   animation-play-state: paused !important;
 }
 
-/* ---- The machine (Drawing.tsx, machine.ts) ------------------------------------------------
-   The drawing keeps its own aspect and fits the stage (container units), centred. HTML labels
-   sit over it at viewBox percentages. */
+/* The machine (Drawing.tsx, machine.ts): about two thirds of the stage's height, at most
+   720px wide, centred across, standing on the stage's bottom edge (the status line is 16px
+   under it), keeping its own aspect. The spare height goes above it. HTML labels sit over it
+   at viewBox percentages, inside the stage. */
 .room-machine {
   --aspect: 1.5;
+  --mh: min(76cqh, 720px / var(--aspect));
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: min(100cqw - 1rem, (100cqh - 0.5rem) * var(--aspect), 1100px);
+  bottom: 0;
+  height: var(--mh);
   aspect-ratio: var(--aspect);
-  translate: -50% -50%;
+  translate: -50% 0;
 }
 /* Narrow stages: fit the machine's core (no floor plate) beside room for the tray labels; the
    floor runs off and is cropped at the stage edge. */
 @container room (max-width: 700px) {
   .room-machine {
-    --label-room: 92px;
-    --bw: min(
-      (100cqw - var(--label-room) - 8px) / var(--core-w),
-      (100cqh - 0.5rem) * var(--aspect)
-    );
+    --label-room: 108px;
+    --bw: min((100cqw - var(--label-room) - 8px) / var(--core-w), 88cqh * var(--aspect));
+    height: auto;
     width: var(--bw);
     left: calc(
       (100cqw - var(--label-room) - var(--bw) * var(--core-w)) / 2 - var(--bw) * var(--core-l)
     );
-    translate: 0 -50%;
+    translate: 0 0;
   }
 }
 @media (max-width: 1023px) {
@@ -256,9 +281,18 @@
 .ln-dashed {
   stroke-dasharray: 2 3;
 }
+/* The inner arch's pulse (ambient.ts animates it when an envelope is tagged). */
+.gate-pulse {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
 .room-label {
   position: absolute;
   translate: -50% -100%;
+  /* A knockout, as on a drawing: the label clears the texture and lines behind it. */
+  padding: 2px 4px;
+  background: var(--background);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1;
@@ -268,113 +302,103 @@
   pointer-events: none;
 }
 .room-label-side {
-  translate: 10px -50%;
+  translate: 6px -50%;
 }
 
-/* ---- Envelopes and trays (SortingRoom.tsx): the interactive parts ------------------------ */
-.env {
-  outline: none;
-  touch-action: none;
-}
-.env-hit,
-.tray-area {
-  fill: transparent;
-  stroke: none;
-  pointer-events: none;
-}
-.env[data-sortable] .env-hit,
-.tray-hit[data-armed] .tray-area {
-  pointer-events: all;
-}
+/* Envelopes: hairline boxes; hidden pool slots draw nothing. On desktop, hovering one holds it
+   and names it (SortingRoom.tsx). */
 .env-ink {
   stroke: var(--ink-strong);
   transition: stroke var(--dur-base) var(--ease-out);
 }
 .env-ink-dim {
   stroke: var(--ink-dim);
-  transition: stroke var(--dur-base) var(--ease-out);
+}
+.env-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: none;
+}
+.room-stage[data-hover] .env:not([data-hidden]) .env-hit {
+  pointer-events: all;
 }
 @media (hover: hover) {
-  .env[data-sortable]:hover .env-ink {
+  .room-stage[data-hover] .env:hover .env-ink {
     stroke: var(--foreground);
   }
 }
-/* The selected envelope is drawn in sage. */
-.env[data-selected] .env-ink,
-.env[data-selected] .env-ink-dim {
-  stroke: var(--brand);
-}
 .env[data-hidden] {
-  opacity: 0;
+  visibility: hidden;
 }
-/* Without JS (or before it), the prerendered envelopes still appear once the entrance is over. */
-.room-stage:not([data-engine]) .env[data-hidden] {
-  animation: landing-show 1ms linear 2600ms both;
+
+/* Callouts: a hairline leader up from a point to a left-aligned mono tag. The gate's tag pops,
+   holds and goes (1.2s); a hover tag stays while hovered. */
+.room-callout {
+  pointer-events: none;
 }
-@keyframes landing-show {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-/* Focus: the app's 2px ring, drawn around the envelope or the tray. */
-.env-ring,
-.tray-ring {
-  fill: none;
-  stroke: var(--ring);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-  opacity: 0;
-}
-.env:focus-visible .env-ring,
-.tray-hit:focus-visible .tray-ring {
-  opacity: 1;
-}
-.tray-hit {
-  outline: none;
-}
-/* Trays brighten while an envelope is picked up, and the one under a drag brightest. */
-.tray-front .ln {
-  transition: stroke var(--dur-base) var(--ease-out);
-}
-.tray-front[data-target] .ln-dim,
-.tray-front[data-target] .ln-faint {
-  stroke: var(--ink-strong);
-}
-.tray-front[data-hover] .ln-dim,
-.tray-front[data-hover] .ln-faint {
-  stroke: var(--foreground);
-}
-/* The picked-up envelope's tag. */
 .room-leader {
   position: absolute;
   width: 0;
   border-left: 1px solid var(--ink-dim);
-  pointer-events: none;
 }
 .room-tag {
   position: absolute;
-  translate: -50% calc(-100% - 4px);
+  translate: -1px calc(-100% - 2px);
+  padding: 2px 4px 2px 5px;
+  background: var(--background);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1;
   white-space: nowrap;
   color: var(--foreground);
-  pointer-events: none;
+}
+.room-callout-gate .room-tag,
+.room-callout-gate .room-leader {
+  opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .room-tag,
-  .room-leader {
+  .room-callout-gate .room-tag,
+  .room-callout-gate .room-leader {
+    animation: tag-life 1200ms var(--ease-out) both;
+  }
+  .room-callout:not(.room-callout-gate) .room-tag,
+  .room-callout:not(.room-callout-gate) .room-leader {
     animation: landing-fade-up var(--dur-base) var(--ease-out) both;
   }
 }
+@keyframes tag-life {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  16%,
+  78% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 
-/* ---- The texture (Texture.tsx) ----------------------------------------------------------
-   Fictional payment strings at very low contrast; a sage copy shows inside a hard-edged
-   circle under the pointer (usePointerReveal). Touch and reduced motion: the base only. */
+/* The lanes drift while the loop runs, so the belt reads as moving. */
+@media (prefers-reduced-motion: no-preference) {
+  .room-stage[data-running] .lane {
+    animation: lane-drift 1.8s linear infinite;
+  }
+}
+@keyframes lane-drift {
+  to {
+    stroke-dashoffset: -5;
+  }
+}
+
+/* The texture (Texture.tsx): sparse fictional payment strings, only inside a large Haven arch
+   behind the machine (the mark's outer arch as an SVG mask, 80% of the stage's height). A sage
+   copy shows inside an 80px hard-edged circle under the pointer, inside the arch only. Touch
+   and reduced motion: the base only. */
 .room-texture {
+  --arch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='6 4 20 22'%3E%3Cpath d='M6 26V14A10 10 0 0 1 26 14V26Z'/%3E%3C/svg%3E");
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -383,38 +407,49 @@
 }
 .room-texture > pre {
   position: absolute;
-  inset: -4px 0 0 0;
+  inset: 0;
   margin: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  line-height: 13px;
-  letter-spacing: 0.02em;
+  line-height: 20px;
+  letter-spacing: 0.08em;
   white-space: pre;
+  mask-image: var(--arch);
+  mask-repeat: no-repeat;
+  mask-position: 50% 100%;
+  mask-size: auto 80%;
 }
 .room-texture-base {
-  color: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  color: color-mix(in srgb, var(--foreground) 4%, var(--background));
 }
 .room-texture-reveal {
   display: none;
   color: color-mix(in srgb, var(--brand) 40%, var(--background));
-  mask-image: radial-gradient(
-    circle at var(--reveal-x, -200px) var(--reveal-y, -200px),
-    #000 calc(var(--reveal-r, 0px) - 0.5px),
-    transparent var(--reveal-r, 0px)
-  );
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .room-texture-reveal {
+  /* As specific as `.room-texture > pre`, whose single arch mask this replaces. */
+  .room-texture > .room-texture-reveal {
     display: block;
-  }
-}
-@media (max-width: 1023px) {
-  .room-texture-base {
-    color: color-mix(in srgb, var(--foreground) 5%, var(--background));
+    mask-image:
+      var(--arch),
+      radial-gradient(
+        circle at var(--reveal-x, -200px) var(--reveal-y, -200px),
+        #000 calc(var(--reveal-r, 0px) - 0.5px),
+        transparent var(--reveal-r, 0px)
+      );
+    mask-repeat: no-repeat;
+    mask-position:
+      50% 100%,
+      0 0;
+    mask-size:
+      auto 80%,
+      100% 100%;
+    mask-composite: intersect;
   }
 }
 
-/* Plain lowercase mono (no tracking), for the live caption. */
+/* The status line under the machine: the latest event (crossfading), the counter (rolling),
+   and the pause toggle. */
 .label-plain {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -422,43 +457,50 @@
   text-transform: lowercase;
   color: var(--muted-foreground);
 }
-.room-caption {
+.room-status {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 1rem;
-  padding-block: 8px 10px;
-  border-top: 1px dashed var(--frame-ink);
+  gap: 2px 1.5rem;
+  margin-top: var(--s-status);
+}
+.room-status-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Phones: two fixed lines (the event, then the counter and toggle), so a long event never
+   reflows the row and moves the machine above it. */
+@media (max-width: 639px) {
+  .room-status {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.room-status-text {
+  display: inline-block;
 }
 .room-count {
   display: flex;
   align-items: baseline;
-  gap: 0.75rem;
-  white-space: nowrap;
-}
-.room-caption-line {
-  min-width: 0;
-  white-space: nowrap;
-}
-.room-count {
+  gap: 1rem;
   margin-left: auto;
-}
-.room-caption-text {
-  display: inline-block;
+  white-space: nowrap;
 }
 .room-count-n {
   display: inline-block;
   overflow: hidden;
   vertical-align: bottom;
-  min-width: 1ch;
-  text-align: center;
+  /* Room for three digits, so the count growing never nudges its neighbours. */
+  min-width: 3ch;
+  font-variant-numeric: tabular-nums;
   color: var(--foreground);
 }
 .count-roll {
   display: inline-block;
 }
-.room-reset {
+.room-toggle {
   font: inherit;
   color: var(--foreground);
   text-decoration: underline dashed;
@@ -467,16 +509,12 @@
   border-radius: 2px;
   outline: none;
 }
-.room-reset:focus-visible {
+.room-toggle:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.room-reset:disabled {
-  color: var(--muted-foreground);
-  opacity: 0.6;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .room-caption-text {
+  .room-status-text {
     animation: landing-fade-up var(--dur-base) var(--ease-out) both;
   }
   .count-roll {
@@ -490,11 +528,12 @@
   }
 }
 
-/* ---- Headline band: the headline bottom-left, the subline bottom-right on its baseline. ---- */
+/* ---- Band 3: the headline and the footer ------------------------------------------------
+   The eyebrow and headline bottom-left, the subline bottom-right on the headline's baseline. */
 .plate-headline {
   display: grid;
-  gap: 0.75rem 3rem;
-  padding-block: 4px 14px;
+  gap: 12px 48px;
+  margin-top: var(--s-stage-head);
 }
 @media (min-width: 1024px) {
   .plate-headline {
@@ -502,12 +541,15 @@
     align-items: last baseline;
   }
 }
+.plate-eyebrow {
+  margin-bottom: var(--s-eyebrow);
+}
 .landing-headline {
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: -0.05em;
-  line-height: 0.92;
-  font-size: clamp(44px, min(7vw, 13dvh), 124px);
+  line-height: 0.95;
+  font-size: clamp(40px, 5vw, 88px);
   text-wrap: balance;
 }
 .landing-break {
@@ -544,8 +586,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 1.5rem;
-  border-top: 1px solid var(--hairline);
-  padding-block: 8px 12px;
+  margin-top: var(--s-head-foot);
+  padding-bottom: var(--s-foot-bottom);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -607,8 +649,6 @@
   [data-entrance] .frame-ruler {
     animation: ruler-in var(--ms) var(--ease-out) var(--at) both;
   }
-  /* A slow first visit: the headline waits, unpainted, until the display font is in
-     (prerender-landing.ts), then rises; its arrival moves nothing on screen. */
   /* The machine draws itself (a growing dash, pathLength 1); faces fill in behind. */
   [data-entrance] .m-part .ln-draw {
     animation:
@@ -618,20 +658,21 @@
   [data-entrance] .m-part .ln-dashed {
     animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
   }
-  [data-entrance] .room-enter {
-    animation: landing-fade 320ms var(--ease-out) 1050ms both;
+  [data-entrance] .room-enter,
+  [data-entrance] .env {
+    animation: landing-fade 360ms var(--ease-out) 1200ms both;
   }
+  /* A slow first visit: the headline waits, unpainted, until the display font is in
+     (prerender-landing.ts), then rises; its arrival moves nothing on screen. */
   .fonts-pending [data-entrance] .landing-headline {
     visibility: hidden;
   }
   .fonts-pending [data-entrance] .landing-word {
     animation-play-state: paused;
   }
-}
-@keyframes landing-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
+  /* Once the loop runs, the lanes drift (this follows the entrance rules on purpose). */
+  [data-entrance] .room-stage[data-running] .lane {
+    animation: lane-drift 1.8s linear infinite;
   }
 }
 /* The dash grows along the path (pathLength 1) and ends as a solid line, whatever the
@@ -652,6 +693,12 @@
 @keyframes landing-fade {
   from {
     opacity: 0;
+  }
+}
+@keyframes landing-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 @keyframes landing-rise {

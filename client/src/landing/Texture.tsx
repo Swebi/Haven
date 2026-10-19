@@ -1,13 +1,14 @@
 import { TEXTURE_STRINGS } from './demoData';
 
-/** Enough to cover the tallest and widest stage; the stage crops the rest. */
-const LINES = 64;
-const COLUMNS = 240;
+/** Enough to cover the tallest and widest stage; the arch mask crops the rest. */
+const LINES = 48;
+const COLUMNS = 160;
 
 /**
- * The stage's texture: a block of fictional payment strings in 11px mono, each line shifted so
- * it reads as texture rather than text. Built once, deterministically (the prerendered page and
- * the live one agree). One text node per copy.
+ * The stage's texture: fictional payment strings in 11px mono, each line shifted so it reads as
+ * texture rather than text, shown only inside a large Haven arch behind the machine (an SVG
+ * mask, landing.css). Built once, deterministically (the prerendered page and the live one
+ * agree). One text node per copy.
  */
 const TEXT = (() => {
   const run = `${TEXTURE_STRINGS.join(' · ')} · `;
@@ -21,7 +22,8 @@ const TEXT = (() => {
 /**
  * Two copies: the base at very low contrast, and a sage copy shown only inside a hard-edged
  * circle that follows the pointer (`--reveal-x`, `--reveal-y`, `--reveal-r` on the stage,
- * written by usePointerReveal). Touch and reduced motion get the base alone. Decorative.
+ * written by usePointerReveal), and only inside the arch. Touch and reduced motion get the base
+ * alone. Decorative.
  */
 export function Texture() {
   return (

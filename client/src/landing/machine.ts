@@ -28,9 +28,9 @@ export const GEOM = {
   trays: { cx: 272, dx: 22, dy: 26, h: 5, lip: 2, ys: [-22, 20, 62] },
   /** A flat envelope, centred on its position, standing on z = 0. */
   envelope: { dx: 12, dy: 17, dz: 1.2 },
-  /** The lane the envelopes ride (y), and their queue places (x), first in line nearest the gate. */
+  /** The lane the envelopes ride (y), and the queue's places (x), first in line nearest the gate. */
   lane: 20,
-  slots: [120, 102, 84, 66, 48],
+  slots: [120, 102, 84, 66],
   /** How high a picked-up envelope lifts, and how far apart envelopes stack in a tray. */
   lift: 3.5,
   stack: 1.4,

@@ -10,11 +10,21 @@ import { scene } from './scene';
 type Ink = 'strong' | 'dim' | 'faint' | 'sage';
 
 /** A stroked line that draws itself in the entrance (pathLength 1 for the dash trick). */
-function Line({ d, ink, dashed }: { d: string; ink: Ink; dashed?: boolean }) {
+function Line({
+  d,
+  ink,
+  dashed,
+  className,
+}: {
+  d: string;
+  ink: Ink;
+  dashed?: boolean;
+  className?: string;
+}) {
   return (
     <path
       d={d}
-      className={clsx('ln', `ln-${ink}`, dashed ? 'ln-dashed' : 'ln-draw')}
+      className={clsx('ln', `ln-${ink}`, dashed ? 'ln-dashed' : 'ln-draw', className)}
       pathLength={dashed ? undefined : 1}
     />
   );
@@ -46,8 +56,9 @@ export function Belt() {
       <Face d={BELT.east} ink="strong" />
       <Face d={BELT.south} ink="strong" />
       <Face d={BELT.top} ink="strong" />
+      {/* The lanes drift while the loop runs (landing.css), so the belt reads as moving. */}
       {BELT.lanes.map((d, i) => (
-        <Line key={i} d={d} ink="faint" dashed />
+        <Line key={i} d={d} ink="faint" dashed className="lane" />
       ))}
       <Line d={BELT.band} ink="dim" />
       {BELT.rollers.map((d, i) => (
@@ -80,7 +91,7 @@ export function Inbox({ flapRef }: { flapRef?: Ref<SVGPathElement> }) {
   );
 }
 
-export function Gate() {
+export function Gate({ pulseRef }: { pulseRef?: Ref<SVGPathElement> }) {
   return (
     <g className="m-part" style={scene(SCENE.archOuter.at, SCENE.archOuter.ms)}>
       {GATE.feet.map((d, i) => (
@@ -93,6 +104,8 @@ export function Gate() {
       <Line d={GATE.front} ink="strong" />
       <g className="m-part" style={scene(SCENE.archInner.at, SCENE.archInner.ms)}>
         <Line d={GATE.inner} ink="sage" />
+        {/* A copy of the inner arch that swells and fades when an envelope is tagged. */}
+        <path ref={pulseRef} d={GATE.inner} className="ln ln-sage gate-pulse" />
       </g>
     </g>
   );

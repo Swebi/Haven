@@ -464,7 +464,7 @@ export function Ledger() {
     return category;
   }, []);
 
-  const { tag: tagRows } = useTagging(catalog, latestView);
+  const { tag: tagRows } = useTagging(latestView);
   const listItems = useRef<Transaction[]>([]);
   useEffect(() => {
     listItems.current = txns.items ?? [];
@@ -477,8 +477,7 @@ export function Ledger() {
       category: CategoryRef | null,
       options: { note?: string | null; applyToVendor?: boolean } = {},
     ) => {
-      // Optimistic: the rows, the summary, the header counts and the overview change at once
-      // (the wash and the tweens play now); the API answer then settles the vendor's others.
+      // The rows change at once (the wash plays now); the figures refresh from the API.
       const changed = tagRows(t, category, options, listItems.current);
       setWash((w) => ({ ids: changed, n: w.n + 1 }));
     },

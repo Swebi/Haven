@@ -65,6 +65,13 @@ export interface View {
 /** Soft staleness: a cached figure older than this is refreshed silently when shown again. */
 const STALE_MS = 60_000;
 
+/**
+ * At most this many figures are kept besides the core ones (about a dozen views: a view is five
+ * figures). Past that, the least recently used go first. The figures on screen, the core and
+ * anything being fetched are never evicted.
+ */
+const MAX_ENTRIES = 60;
+
 interface Entry<T = unknown> {
   data: T;
   at: number;
@@ -151,8 +158,33 @@ export const moreState = (key: string) => listMore.get(key) ?? { loading: false,
 
 function put(key: string, data: unknown) {
   origin += 1;
+  // Delete first: a Map keeps insertion order, so a refilled figure counts as recently used.
+  entries.delete(key);
   entries.set(key, { data, at: Date.now(), origin, soft: false, hard: false });
   errors.delete(key);
+}
+
+/** Marks a figure as just used (moves it to the young end of the Map's order). */
+function touch(key: string) {
+  const e = entries.get(key);
+  if (!e) return;
+  entries.delete(key);
+  entries.set(key, e);
+}
+
+const CORE_KEYS = new Set<string>(CORE_PARTS);
+
+/** Drops the least recently used figures past MAX_ENTRIES. */
+function evict() {
+  let excess = entries.size - CORE_KEYS.size - MAX_ENTRIES;
+  for (const k of entries.keys()) {
+    if (excess <= 0) return;
+    if (CORE_KEYS.has(k) || watched?.has(k) || fetching.has(k)) continue;
+    entries.delete(k);
+    errors.delete(k);
+    listMore.delete(k);
+    excess -= 1;
+  }
 }
 
 const needs = (key: string) => {
@@ -227,6 +259,7 @@ function send(r: Request, signal?: AbortSignal): Promise<void> {
       if (a.days) fill(keys.days(a.range, v.accountId), a.days);
       if (a.counts) fill(keys.counts(a.range, v.day, v.accountId), a.counts);
       if (a.transactions) fill(keys.list(v), a.transactions);
+      evict();
       // A prefetch of a view nobody shows yet changes nothing on screen.
       if (watched === null || filled.some((k) => watched?.has(k))) emit();
     })
@@ -276,6 +309,7 @@ export function ensure(view: View): void {
           ...Object.values(viewKeys(view as View & { range: DayRange; overviewMonth: string })),
         ])
       : null;
+  if (watched) for (const k of watched) touch(k);
   const r = plan(view, true);
   if (!r) return;
   const url = requestUrl(r);

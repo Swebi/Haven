@@ -12,9 +12,11 @@ import {
 } from './queue/ai-queue.js';
 import { runAiTagging } from './queue/ai-tag-job.js';
 import { redisConnection } from './queue/connection.js';
+import { runDemoSync } from './queue/demo-sync.js';
 import { runRelink } from './queue/relink-job.js';
 import { enqueueAllActiveUsers, runUserSync } from './queue/sync-job.js';
 import {
+  DEMO_SYNC_JOB,
   RELINK_JOB,
   SYNC_ALL_JOB,
   SYNC_QUEUE,
@@ -34,6 +36,8 @@ const worker = new Worker<SyncJobData, SyncJobResult>(
     switch (job.name) {
       case SYNC_USER_JOB:
         return runUserSync(job as Job<SyncUserData>);
+      case DEMO_SYNC_JOB:
+        return runDemoSync(job as Job<SyncUserData>);
       case RELINK_JOB:
         return runRelink(job as Job<RelinkData>);
       case SYNC_ALL_JOB:
@@ -65,6 +69,12 @@ const aiWorker = new Worker<AiTagData, AiTagResult>(
   async (job) => {
     if (job.name !== AI_TAG_JOB) throw new UnrecoverableError(`Unknown job name "${job.name}".`);
     if (!isAiTaggingEnabled) return { vendors: 0, tagged: 0 };
+    const owner = await prisma.user.findUnique({
+      where: { id: job.data.userId },
+      select: { isDemo: true },
+    });
+    // The demo never sends merchants to a model. A stray job is a no-op.
+    if (owner?.isDemo) return { vendors: 0, tagged: 0 };
     return runAiTagging(job);
   },
   { connection: redisConnection, concurrency: 1 },

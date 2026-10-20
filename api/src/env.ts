@@ -23,6 +23,11 @@ const schema = z.object({
   AI_API_KEY: z.string().default(''),
   AI_MODEL: z.string().default(''),
   AI_RPM: z.coerce.number().int().positive().default(10),
+  // Shared public demo. "false" hides it and refuses POST /api/auth/demo.
+  DEMO_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
 });
 
 const parsed = schema.safeParse(process.env);

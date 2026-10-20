@@ -3,6 +3,8 @@
 export interface User {
   id: string;
   email: string;
+  /** The shared public demo. Gmail and real sync are off; the ledger is fictional. */
+  isDemo: boolean;
 }
 
 /** AI = guessed by the ai-tagging queue; any hand tag replaces it. */

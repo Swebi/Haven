@@ -199,6 +199,10 @@
 }
 .plate-cta {
   margin-top: var(--s-cta, 32px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---- The figure: the stage, the status line -------------------------------------------- */

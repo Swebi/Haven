@@ -1,12 +1,14 @@
 import { clsx } from 'clsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { AppLink } from '@/components/AppLink';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Wordmark } from '@/components/Wordmark';
 import { ArrowRight } from '@/components/icons/lucide';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { useAuth } from '@/context/auth-context';
+import { useNavigateTo } from '@/context/navigation-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { demoEnabled } from '@/lib/demo';
 import { SCENE } from '@/lib/motion';
 import { loadApp } from '@/appChunk';
 import { COPY } from './copy';
@@ -24,18 +26,39 @@ let entrancePlayed = false;
 /**
  * Haven's landing, "fig 1: the sorting room": one viewport drawn like a technical plate (see
  * CLAUDE.md, "Landing page"). Painted straight from the entry chunk (prerendered into
- * index.html on build), before the router or any app code. It makes no API calls.
+ * index.html on build), before the router or any app code. It makes no API calls until
+ * a visitor chooses "view demo".
  */
 export function Landing() {
   const reduced = useReducedMotion();
-  const { status } = useAuth();
+  const { status, enterDemo } = useAuth();
+  const enter = useNavigateTo();
   const authed = status === 'authenticated';
+  const showDemo = demoEnabled && !authed;
+  const [busy, setBusy] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const [play] = useState(() => !entrancePlayed && !reduced);
   // How far the prerendered shell's entrance already got: the machine's timers start there.
   const [elapsed] = useState(() => (play ? entranceElapsed() : 0));
   useEffect(() => {
     entrancePlayed = true;
   }, []);
+
+  function onDemo(e: MouseEvent<HTMLAnchorElement>) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setDemoError(null);
+    void enterDemo()
+      .then(() => {
+        enter('/');
+      })
+      .catch((err: unknown) => {
+        setBusy(false);
+        setDemoError(err instanceof Error ? err.message : 'the demo did not open.');
+      });
+  }
 
   return (
     <div className="landing" data-entrance={play ? '' : undefined}>
@@ -79,16 +102,34 @@ export function Landing() {
             >
               {COPY.subline}
             </p>
-            <div className="plate-cta landing-enter" style={scene(SCENE.cta.at, SCENE.cta.ms)}>
+            <div className="plate-cta">
               <AppLink
                 to={authed ? '/' : '/register'}
-                className={pill('default', 'lg', 'group/cta')}
+                className={clsx(pill('default', 'lg', 'group/cta'), 'landing-enter')}
+                style={scene(SCENE.cta.at, SCENE.cta.ms)}
                 onPointerEnter={warmApp}
                 onFocus={warmApp}
               >
                 {authed ? COPY.cta.signedIn : COPY.cta.primary}
                 <ArrowRight aria-hidden="true" className="cta-arrow size-3.5" strokeWidth={1.5} />
               </AppLink>
+              {showDemo && (
+                <a
+                  href="/demo"
+                  className={clsx(pill('outline', 'lg'), 'landing-enter')}
+                  style={scene(SCENE.ctaDemo.at, SCENE.ctaDemo.ms)}
+                  onPointerEnter={warmApp}
+                  onFocus={warmApp}
+                  onPointerDown={warmApp}
+                  onClick={onDemo}
+                  aria-busy={busy || undefined}
+                >
+                  {busy ? 'opening…' : COPY.cta.demo}
+                </a>
+              )}
+              {demoError && (
+                <p className="text-muted-foreground basis-full font-mono text-xs">{demoError}</p>
+              )}
             </div>
           </section>
 

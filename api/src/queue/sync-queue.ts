@@ -6,6 +6,8 @@ export const SYNC_USER_JOB = 'sync-user';
 export const SYNC_ALL_JOB = 'sync-all-users';
 export const SYNC_SCHEDULER_ID = 'sync-all-users-every-n-hours';
 export const RELINK_JOB = 'relink-accounts';
+/** Fictional sync for the shared demo. Same queue and job id, never a Gmail import. */
+export const DEMO_SYNC_JOB = 'demo-sync';
 
 export interface SyncUserData {
   userId: string;
@@ -88,6 +90,25 @@ export async function enqueueUserSync(
     await existing.remove();
   }
   const job = await syncQueue.add(SYNC_USER_JOB, { userId, month }, { jobId: id });
+  return { job, alreadyQueued: false };
+}
+
+/** Queue the demo simulation unless one is already waiting or running. One try, no Gmail. */
+export async function enqueueDemoSync(
+  userId: string,
+): Promise<{ job: Job; alreadyQueued: boolean }> {
+  const id = syncJobId(userId);
+  const existing = await syncQueue.getJob(id);
+  if (existing) {
+    const state = await existing.getState();
+    if (PENDING_STATES.has(state)) return { job: existing, alreadyQueued: true };
+    await existing.remove();
+  }
+  const job = await syncQueue.add(
+    DEMO_SYNC_JOB,
+    { userId, month: null },
+    { jobId: id, attempts: 1 },
+  );
   return { job, alreadyQueued: false };
 }
 

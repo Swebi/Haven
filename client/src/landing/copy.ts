@@ -12,8 +12,9 @@ export const COPY = {
   headlineAccent: 'home',
   subline:
     'Haven reads your bank alert emails, sorts every payment, and remembers how you tag each vendor.',
-  /** "get started" is the page's one call to action (the left column); "log in" is the nav's. */
-  cta: { primary: 'get started', login: 'log in', signedIn: 'open haven' },
+  /** "get started" is the primary action. "view demo" sits beside it when the demo is on.
+      "log in" is the nav's. */
+  cta: { primary: 'get started', demo: 'view demo', login: 'log in', signedIn: 'open haven' },
   /** The tag that pops over an envelope as it passes under the gate. */
   tag: (vendor: string, tray: string, auto: boolean) =>
     `${vendor.toLowerCase()} · ${auto ? 'auto' : tray}`,
@@ -23,6 +24,9 @@ export const COPY = {
   /** The status line's one example when nothing moves (reduced motion). */
   statusStill: 'brew & bite → food & drinks',
   counter: 'sorted',
+  /** The figure's pause control. */
+  play: 'play',
+  pause: 'pause',
 
   /** Read by assistive tech in place of the (decorative) drawing. */
   description: 'An animation of payments being sorted into categories automatically.',

@@ -299,7 +299,7 @@ export async function enqueueAllActiveUsers(
   enqueue: (userId: string) => Promise<unknown>,
 ): Promise<{ enqueued: number }> {
   const accounts = await prisma.googleAccount.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: 'ACTIVE', user: { isDemo: false } },
     select: { userId: true },
   });
   for (const a of accounts) await enqueue(a.userId);

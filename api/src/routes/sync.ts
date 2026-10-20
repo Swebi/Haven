@@ -1,12 +1,15 @@
 import { Router } from 'express';
 import type { Job } from 'bullmq';
 import { z } from 'zod';
+import { env } from '../env.js';
 import { HttpError } from '../lib/errors.js';
 import { currentMonth, monthParam } from '../lib/month.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
+import { demoForbidden, isDemoUser } from '../services/demo-user.js';
 import { aiQueue, aiTagJobId, type AiTagProgress, type AiTagResult } from '../queue/ai-queue.js';
 import {
+  enqueueDemoSync,
   enqueueRelink,
   enqueueUserSync,
   relinkJobId,
@@ -139,6 +142,12 @@ export const syncRouter = Router();
 syncRouter.post('/', async (req, res) => {
   const { id } = currentUser(req);
   const month = syncBody.parse(req.body)?.month ?? null;
+  if (await isDemoUser(id)) {
+    if (!env.DEMO_ENABLED) throw new HttpError(404, 'The demo is not available.', 'demo_disabled');
+    const { job, alreadyQueued } = await enqueueDemoSync(id);
+    res.status(alreadyQueued ? 200 : 202).json({ ...(await describe(job)), alreadyQueued });
+    return;
+  }
   await requireHealthyGmail(id);
   const { job, alreadyQueued } = await enqueueUserSync(id, month);
   res.status(alreadyQueued ? 200 : 202).json({ ...(await describe(job)), alreadyQueued });
@@ -162,6 +171,7 @@ syncRouter.get('/status', async (req, res) => {
 /** Re-read old emails to link payments to their account or card. One job per user at a time. */
 syncRouter.post('/relink', async (req, res) => {
   const { id } = currentUser(req);
+  if (await isDemoUser(id)) throw demoForbidden();
   await requireHealthyGmail(id);
   const { job, alreadyQueued } = await enqueueRelink(id);
   res.status(alreadyQueued ? 200 : 202).json({ ...(await describeRelink(job)), alreadyQueued });

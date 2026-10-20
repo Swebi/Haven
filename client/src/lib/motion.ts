@@ -35,6 +35,8 @@ export const SCENE = {
   eyebrow: { at: 1040, ms: 320 },
   subline: { at: 1100, ms: 360 },
   cta: { at: 1180, ms: 320 },
+  /** The outline "view demo" pill, a short beat after the primary. */
+  ctaDemo: { at: 1280, ms: 320 },
   navControls: { at: 1260, ms: 320 },
   /** The status line under the figure. */
   status: { at: 1400, ms: 320 },

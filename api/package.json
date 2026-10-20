@@ -15,6 +15,7 @@
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "seed": "prisma db seed",
+    "seed:demo": "tsx --env-file=.env scripts/seed-demo.ts",
     "categories:report": "tsx scripts/category-report.ts",
     "emails:reparse": "tsx scripts/reparse-unparsed.ts",
     "emails:retime": "tsx scripts/retime-emails.ts",

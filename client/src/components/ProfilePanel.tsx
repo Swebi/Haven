@@ -1,5 +1,6 @@
-import { LogOut } from '@/components/icons/lucide';
+import { ArrowRight, LogOut } from '@/components/icons/lucide';
 import { memo, useState, type ReactNode } from 'react';
+import { AppLink } from '@/components/AppLink';
 import { Avatar, type AvatarExpression } from '@/components/Avatar';
 import { Dot } from '@/components/Dot';
 import { Button } from '@/components/ui/button';
@@ -52,11 +53,12 @@ export const ProfilePanel = memo(function ProfilePanel({
 }: Props) {
   const wide = useMediaQuery('(min-width: 768px)');
   const { user } = useAuth();
+  const isDemo = user?.isDemo === true;
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const email = user?.email ?? '';
   const expression: AvatarExpression = syncing ? 'thinking' : celebrating ? 'happy' : 'idle';
-  const needsReconnect = google?.status === 'NEEDS_RECONNECT';
+  const needsReconnect = !isDemo && google?.status === 'NEEDS_RECONNECT';
 
   const trigger = (
     <Button
@@ -84,6 +86,7 @@ export const ProfilePanel = memo(function ProfilePanel({
   const body = (
     <PanelBody
       email={email}
+      isDemo={isDemo}
       expression={expression}
       google={google}
       onConnect={() => {
@@ -112,30 +115,34 @@ export const ProfilePanel = memo(function ProfilePanel({
           <DrawerContent>
             <DrawerTitle className="sr-only">Profile</DrawerTitle>
             <DrawerDescription className="sr-only">
-              your account, your Gmail connection and log out.
+              {isDemo ? 'the demo profile.' : 'your account, your Gmail connection and log out.'}
             </DrawerDescription>
             <div className="pb-[max(1rem,env(safe-area-inset-bottom))]">{body}</div>
           </DrawerContent>
         </Drawer>
       )}
-      <DisconnectDialog
-        open={confirming}
-        googleEmail={google?.googleEmail ?? null}
-        onOpenChange={setConfirming}
-        onConfirm={onDisconnect}
-      />
+      {!isDemo && (
+        <DisconnectDialog
+          open={confirming}
+          googleEmail={google?.googleEmail ?? null}
+          onOpenChange={setConfirming}
+          onConfirm={onDisconnect}
+        />
+      )}
     </>
   );
 });
 
 function PanelBody({
   email,
+  isDemo,
   expression,
   google,
   onConnect,
   onAskDisconnect,
 }: {
   email: string;
+  isDemo: boolean;
   expression: AvatarExpression;
   google: GoogleStatus | null;
   onConnect: () => void;
@@ -149,10 +156,14 @@ function PanelBody({
         <Avatar email={email} size={64} animate="hover" gaze expression={expression} />
         <div className="min-w-0">
           <p className="label-mono">signed in as</p>
-          <p className="truncate text-sm">{email}</p>
+          <p className="truncate text-sm">{isDemo ? 'demo' : email}</p>
         </div>
       </div>
-      <GmailBlock google={google} onConnect={onConnect} onAskDisconnect={onAskDisconnect} />
+      {isDemo ? (
+        <DemoGmail />
+      ) : (
+        <GmailBlock google={google} onConnect={onConnect} onAskDisconnect={onAskDisconnect} />
+      )}
       <ThemeRow />
       <div className="p-2">
         <Button
@@ -163,9 +174,26 @@ function PanelBody({
             void logout();
           }}
         >
-          <LogOut strokeWidth={1.5} /> log out
+          <LogOut strokeWidth={1.5} /> {isDemo ? 'exit demo' : 'log out'}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function DemoGmail() {
+  return (
+    <div className="space-y-3 p-4">
+      <p className="label-mono">gmail</p>
+      <p className="text-muted-foreground font-mono text-xs">
+        gmail is turned off in the demo. nothing here is connected to an inbox.
+      </p>
+      <Button size="sm" asChild>
+        <AppLink to="/register">
+          sign up
+          <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+        </AppLink>
+      </Button>
     </div>
   );
 }

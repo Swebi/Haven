@@ -2,7 +2,7 @@ import { MotionConfig } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
-import { HomeRoute, PublicOnlyRoute } from '@/components/routes';
+import { DemoRoute, HomeRoute, PublicOnlyRoute } from '@/components/routes';
 import { useAuth } from '@/context/auth-context';
 import { NavigationContext } from '@/context/navigation-context';
 import { useTheme } from '@/context/theme-context';
@@ -57,6 +57,7 @@ export default function App() {
               <Route path="/register" element={<AuthPage mode="register" />} />
             </Route>
             <Route path="/" element={<HomeRoute />} />
+            <Route path="/demo" element={<DemoRoute />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </RouterNavigation>

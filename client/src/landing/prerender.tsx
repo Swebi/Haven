@@ -13,6 +13,7 @@ const anonymous: AuthValue = {
   login: () => Promise.resolve(),
   register: () => Promise.resolve(),
   logout: () => Promise.resolve(),
+  enterDemo: () => Promise.resolve(),
   ensureSession: noop,
 };
 // The theme is applied by index.html's inline script before paint; the static toggle icon is

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AccountsBlock } from '@/components/AccountsBlock';
+import { DemoBanner, NoIndex } from '@/components/DemoBanner';
 import { BankMark } from '@/components/BankMark';
 import { Wordmark } from '@/components/Wordmark';
 import { Dot } from '@/components/Dot';
@@ -21,6 +22,7 @@ import { TransactionList, type Sort } from '@/components/TransactionList';
 import { preloadLedgerChunks } from '@/components/lazy-chunks';
 import type { NewCategoryInput } from '@/components/CreateCategoryForm';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/auth-context';
 import { useAiTagging } from '@/hooks/useAiTagging';
 import { useApi } from '@/hooks/useApi';
 import { useCore, useLedgerView } from '@/hooks/useLedger';
@@ -70,9 +72,12 @@ const GOOGLE_REDIRECT_MESSAGES: Record<string, string> = {
   missing_scope:
     'Haven needs permission to read Gmail. tick the Gmail box on the Google screen and connect again.',
   exchange_failed: 'Google sign-in could not be completed. press connect gmail to try again.',
+  demo: 'gmail is turned off in the demo.',
 };
 
 export function Ledger() {
+  const { user } = useAuth();
+  const isDemo = user?.isDemo === true;
   const [params, setParams] = useSearchParams();
   // How the last sync ended. The sync stage shows it, then closes itself.
   const [outcome, setOutcome] = useState<SyncOutcome | null>(null);
@@ -257,7 +262,7 @@ export function Ledger() {
     (s: SyncStatus) => {
       if (s.state === 'completed' && s.result) {
         setOutcome({ kind: 'done', stored: s.result.stored });
-        watchAiTagging();
+        if (!isDemo) watchAiTagging();
         setCelebrating(true);
         if (s.month && s.result.stored > 0) selectRange(monthRange(s.month, todayIst()));
       } else if (s.state === 'failed') {
@@ -265,7 +270,7 @@ export function Ledger() {
       }
       reloadAll();
     },
-    [reloadAll, selectRange, watchAiTagging],
+    [isDemo, reloadAll, selectRange, watchAiTagging],
   );
   const sync = useSync(onSyncFinished, core.sync.data);
 
@@ -319,6 +324,7 @@ export function Ledger() {
   // Handlers are stable (useCallback) and the sections memoized, so a change to one figure
   // re-renders only the section that shows it.
   const connectGmail = useCallback(() => {
+    if (isDemo) return;
     api<{ url: string }>('/google/connect').then(
       ({ url }) => {
         window.location.assign(url);
@@ -327,7 +333,7 @@ export function Ledger() {
         toast.error('cannot start the Google connection', { description: errorMessage(err) });
       },
     );
-  }, []);
+  }, [isDemo]);
 
   const disconnectGmail = useCallback(async () => {
     try {
@@ -494,6 +500,7 @@ export function Ledger() {
 
   return (
     <div className="min-h-dvh">
+      <NoIndex />
       <header className="border-hairline bg-background/95 supports-[backdrop-filter]:bg-background/85 sticky top-0 z-20 border-b backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-8">
           <Wordmark />
@@ -502,7 +509,7 @@ export function Ledger() {
               status={sync.status}
               running={busy}
               succeeded={outcome?.kind === 'done'}
-              disabled={!connected}
+              disabled={!isDemo && !connected}
               onSync={startSync}
             />
             <ThemeToggle />
@@ -518,8 +525,10 @@ export function Ledger() {
         </div>
       </header>
 
+      {isDemo && <DemoBanner />}
+
       {/* A broken connection is never silent: this banner plus the dot on the avatar. */}
-      {needsReconnect && (
+      {needsReconnect && !isDemo && (
         <div className="border-hairline bg-muted border-b" role="status">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-8">
             <p className="flex items-center gap-2 font-mono text-xs">
@@ -550,7 +559,12 @@ export function Ledger() {
             <TransactionsSkeleton />
           </div>
         ) : monthList.length === 0 ? (
-          <EmptyLedger google={google.data} syncing={sync.running} onConnect={connectGmail} />
+          <EmptyLedger
+            google={google.data}
+            syncing={sync.running}
+            demo={isDemo}
+            onConnect={connectGmail}
+          />
         ) : (
           <>
             <OverviewSection
@@ -789,13 +803,24 @@ export function Ledger() {
 function EmptyLedger({
   google,
   syncing,
+  demo,
   onConnect,
 }: {
   google: GoogleStatus | null;
   syncing: boolean;
+  demo: boolean;
   onConnect: () => void;
 }) {
   if (!google) return null;
+
+  if (demo) {
+    return (
+      <section className="max-w-xl space-y-4 py-10">
+        <h1 className="type-heading text-5xl">The sample ledger is not ready yet.</h1>
+        <p className="text-muted-foreground">refresh in a moment.</p>
+      </section>
+    );
+  }
 
   if (!google.connected) {
     return (

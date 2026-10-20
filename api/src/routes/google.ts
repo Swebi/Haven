@@ -8,6 +8,7 @@ import { signOAuthState, verifyOAuthState } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
 import { currentUser } from '../middleware/auth.js';
 import { enqueueUserSync } from '../queue/sync-queue.js';
+import { demoForbidden, isDemoUser } from '../services/demo-user.js';
 
 function backToClient(result: 'connected' | 'denied' | 'error', reason?: string): string {
   const url = new URL(env.CLIENT_URL);
@@ -36,9 +37,12 @@ googleCallbackRouter.get('/callback', async (req, res) => {
     res.redirect(backToClient('error', 'invalid_state'));
     return;
   }
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
-  if (!user) {
-    res.redirect(backToClient('error', 'invalid_state'));
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, isDemo: true },
+  });
+  if (!user || user.isDemo) {
+    res.redirect(backToClient('error', user?.isDemo ? 'demo' : 'invalid_state'));
     return;
   }
 
@@ -88,13 +92,15 @@ googleCallbackRouter.get('/callback', async (req, res) => {
 /** Authenticated Google routes. */
 export const googleRouter = Router();
 
-googleRouter.get('/connect', (req, res) => {
+googleRouter.get('/connect', async (req, res) => {
   const { id } = currentUser(req);
+  if (await isDemoUser(id)) throw demoForbidden();
   res.json({ url: consentUrl(signOAuthState(id)) });
 });
 
 googleRouter.delete('/', async (req, res) => {
   const { id } = currentUser(req);
+  if (await isDemoUser(id)) throw demoForbidden();
   const account = await prisma.googleAccount.findUnique({ where: { userId: id } });
   if (account) {
     try {

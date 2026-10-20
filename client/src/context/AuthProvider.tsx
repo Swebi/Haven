@@ -103,9 +103,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('anonymous');
   }, []);
 
+  const enterDemo = useCallback(async () => {
+    const { user } = await api<{ user: User }>('/auth/demo', { method: 'POST' });
+    setAuthHint();
+    checked.current = true;
+    const m = await ledger();
+    m.clear();
+    m.preload('');
+    setUser(user);
+    setStatus('authenticated');
+  }, []);
+
   const value = useMemo(
-    () => ({ user, status, login, register, logout, ensureSession }),
-    [user, status, login, register, logout, ensureSession],
+    () => ({ user, status, login, register, logout, enterDemo, ensureSession }),
+    [user, status, login, register, logout, enterDemo, ensureSession],
   );
   return <AuthContext value={value}>{children}</AuthContext>;
 }

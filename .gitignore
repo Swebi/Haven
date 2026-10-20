@@ -5,3 +5,11 @@ dist/
 .DS_Store
 api/src/generated/
 client/node_modules/.tmp/
+
+# local only, kept out of git
+api/prisma/migrations/
+README.md
+CLAUDE.md
+dump.rdb
+.claude/
+docs/

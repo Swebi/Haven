@@ -18,23 +18,26 @@ export const COUNT_SECONDS = 0.6;
  * under reduced motion. The ONLY durations allowed past the 320ms ceiling.
  */
 export const SCENE = {
-  /** The plate: dashed edges draw out from the corners, the corner squares pop, the rulers. */
+  /** The plate: dashed edges draw out from the corners, the corner squares pop, the wordmark. */
   frame: { at: 0, ms: 620 },
   corners: { at: 0, ms: 260 },
-  rulers: { at: 180, ms: 520 },
-  nav: { at: 120, ms: 320 },
-  /** The machine draws itself in order (stroke-dashoffset). */
+  wordmark: { at: 120, ms: 320 },
+  /** The machine draws itself in order (stroke-dashoffset); the arch texture fades in behind. */
   belt: { at: 260, ms: 520 },
   inbox: { at: 480, ms: 420 },
   archOuter: { at: 660, ms: 480 },
   archInner: { at: 900, ms: 360 },
   trays: { at: 960, ms: 400, stagger: 70 },
-  /** Headline words rise in their masks, then the subline, meta row and caption fade in. */
+  texture: { at: 300, ms: 900 },
+  /** Headline words rise in their masks, line by line; then the eyebrow, subline, the pill and
+      the nav controls follow in a short stagger. */
   headline: { at: 620, ms: 520, wordStagger: 60 },
+  eyebrow: { at: 1040, ms: 320 },
   subline: { at: 1100, ms: 360 },
-  meta: { at: 1250, ms: 320 },
-  /** The status line under the machine. */
-  caption: { at: 1400, ms: 320 },
+  cta: { at: 1180, ms: 320 },
+  navControls: { at: 1260, ms: 320 },
+  /** The status line under the figure. */
+  status: { at: 1400, ms: 320 },
   /** Everything above has settled: the ambient loop (landing/ambient.ts) starts here. */
   done: 1900,
 } as const;

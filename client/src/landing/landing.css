@@ -1,32 +1,24 @@
 /* The landing, "fig 1: the sorting room" (Landing.tsx). One viewport drawn like a technical
-   plate, with the app's room to breathe: a dashed frame near the viewport edge, then three calm
-   bands (nav and meta row; the stage and its status line; the headline and footer) inside the
-   app's content width. Spacing separates the bands, not lines. No page scroll; below 540px of
-   height it scrolls instead of clipping. Colours are the app's tokens mixed into ink levels;
-   nothing here adds a colour. */
+   plate, with the app's room to breathe: a dashed frame near the viewport edge, then three
+   rows inside the app's content width: the nav, the main split (the copy left, the figure
+   right; one column below 1024px) and the footer. Spacing separates them, not lines. No page
+   scroll; below 540px of height it scrolls instead of clipping. Colours are the app's tokens
+   mixed into ink levels; nothing here adds a colour. */
 
 .landing {
   --ink-strong: color-mix(in srgb, var(--foreground) 80%, var(--background));
   --ink-dim: color-mix(in srgb, var(--foreground) 46%, var(--background));
   --ink-faint: color-mix(in srgb, var(--foreground) 20%, var(--background));
   --frame-ink: color-mix(in srgb, var(--foreground) 30%, var(--background));
-  --tick-ink: color-mix(in srgb, var(--foreground) 18%, var(--background));
 
   /* The frame's inset, and the content's side padding inside it (desktop 56, 1024 40, phones 20). */
   --frame-inset: 12px;
   --pad-x: 20px;
-  /* The vertical rhythm, on the app's 8px scale at 900px of height, scaled down on shorter
-     screens (each value is clamp(half, its share of the height, itself)). */
-  --s-nav-top: clamp(14px, 3.11dvh, 28px);
-  --s-nav-meta: clamp(16px, 4.44dvh, 40px);
-  --s-meta-stage: clamp(8px, 1.78dvh, 16px);
-  --s-stage-pad: clamp(12px, 2.67dvh, 24px);
-  /* The status line sits this far under the machine (the stage's bottom edge). */
-  --s-status: clamp(8px, 1.78dvh, 16px);
-  --s-stage-head: clamp(16px, 4.44dvh, 40px);
-  --s-eyebrow: 12px;
-  --s-head-foot: clamp(16px, 3.56dvh, 32px);
-  --s-foot-bottom: clamp(12px, 2.67dvh, 24px);
+  /* The vertical rhythm, on the app's 8px scale: nav top 28, at least 32 between the rows,
+     footer bottom 24. The outer two give a little on short screens; the 32s never do. */
+  --s-nav-top: clamp(16px, 3.11dvh, 28px);
+  --s-band: 32px;
+  --s-foot-bottom: clamp(16px, 2.67dvh, 24px);
 
   height: 100dvh;
   padding: var(--frame-inset);
@@ -51,25 +43,10 @@
   isolation: isolate;
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   padding-top: var(--s-nav-top);
   padding-inline: max(var(--pad-x), (100% - 68rem) / 2);
-}
-
-/* Safety fallback for very short viewports: scroll rather than clip. */
-@media (max-height: 539px) {
-  .landing {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-  .plate {
-    min-height: calc(100dvh - 2 * var(--frame-inset));
-  }
-  .room-stage {
-    height: 340px;
-  }
 }
 
 /* ---- The frame -------------------------------------------------------------------------- */
@@ -132,29 +109,7 @@
   bottom: -3px;
   left: -3px;
 }
-.frame-ruler-defs {
-  position: absolute;
-}
-#plate-ticks line {
-  stroke: var(--tick-ink);
-  stroke-width: 1px;
-}
-.frame-ruler {
-  position: absolute;
-  left: 10px;
-  width: calc(100% - 20px);
-  height: 7px;
-  pointer-events: none;
-}
-.frame-ruler-top {
-  top: 1px;
-}
-.frame-ruler-bottom {
-  bottom: 1px;
-  transform: scaleY(-1);
-}
-
-/* ---- Band 1: nav and meta row ------------------------------------------------------------ */
+/* ---- The nav: the wordmark; the theme toggle and "log in" ------------------------------- */
 .plate-nav {
   display: flex;
   align-items: center;
@@ -166,49 +121,146 @@
   align-items: center;
   gap: 6px;
 }
-/* Phones: compact pills so the whole nav keeps one line (wordmark, toggle, both pills). */
-@media (max-width: 479px) {
-  .plate-nav {
-    gap: 8px;
-  }
-  .plate-actions {
-    gap: 4px;
-  }
-  .plate-actions > button {
-    width: 28px;
-    height: 28px;
-  }
-  .plate-pill {
-    height: 28px;
-    padding-inline: 10px;
-    font-size: 11px;
-  }
+
+/* ---- The main split ----------------------------------------------------------------------
+   Below 1024px one column: the copy, then the figure taking the remaining height. From 1024px
+   two columns (45 / 55) with at least 64px between; the copy is centred vertically, the figure
+   takes the full height. */
+.plate-main {
+  min-height: 0;
+  margin-block: var(--s-band);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: clamp(24px, 3.5dvh, 40px);
 }
-@media (max-width: 419px) {
-  .plate-pill .cta-arrow {
-    display: none;
+@media (min-width: 1024px) {
+  .plate-main {
+    grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: clamp(64px, 6vw, 112px);
   }
-}
-@media (max-width: 379px) {
-  .plate-nav > a:first-child {
-    zoom: 0.8;
-  }
-}
-.plate-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: var(--s-nav-meta);
-  white-space: nowrap;
 }
 
-/* ---- Band 2: the stage and its status line ---------------------------------------------- */
-.room-stage {
-  position: relative;
+/* The copy: eyebrow, 16, headline, 24, subline, 32, the one call to action. A size container,
+   so the headline can never outgrow its column. */
+.plate-copy {
+  align-self: center;
+  min-width: 0;
+  container: copy / inline-size;
+}
+.plate-eyebrow {
+  margin-bottom: var(--s-eyebrow, 16px);
+}
+.landing-headline {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.96;
+  font-size: clamp(36px, min(11vw, 17cqi), 56px);
+}
+/* Exactly three lines (COPY.headlineLines); the size keeps the widest inside the column. */
+.landing-line {
+  display: block;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .landing-headline {
+    font-size: clamp(40px, min(7vw, 17cqi), 64px);
+  }
+}
+@media (min-width: 1024px) {
+  .landing-headline {
+    font-size: clamp(40px, min(4.6vw, 17cqi), 84px);
+  }
+}
+/* Each word is its own mask; the word rises into it. Padding keeps descenders unclipped. */
+.landing-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+  vertical-align: top;
+}
+.landing-word {
+  display: inline-block;
+}
+.plate-subline {
+  max-width: 32ch;
+  margin-top: var(--s-subline, 24px);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (min-width: 1024px) {
+  .plate-subline {
+    font-size: 16px;
+  }
+}
+.plate-cta {
+  margin-top: var(--s-cta, 32px);
+}
+
+/* ---- The figure: the stage, the status line -------------------------------------------- */
+/* Stage and status are one group, centred in the column: the stage takes the height that is
+   left, up to the tallest arch its width allows, so the status line always sits right at the
+   drawing. */
+.plate-figure {
+  min-width: 0;
   min-height: 0;
-  margin-top: var(--s-meta-stage);
-  padding-top: var(--s-stage-pad);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  container: figure / inline-size;
+}
+.room-stage {
+  /* The machine keeps this much air inside the stage, and reserves this much on its right for
+     the tray labels (px: they do not scale with the drawing). */
+  --air: 24px;
+  --label-room: 100px;
+  /* The arch behind the machine: as tall as the stage allows, centred on the machine's zone
+     (the stage less the label room), so the machine stands inside it. */
+  --arch-h: min(100cqh, (100cqw - var(--label-room)) * 1.1);
+  --arch-w: calc(var(--arch-h) / 1.1);
+  --arch-x: calc((100cqw - var(--label-room) - var(--arch-w)) / 2);
+  --arch-y: calc((100cqh - var(--arch-h)) / 2);
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: calc((100cqw - var(--label-room)) * 1.1);
+  margin-block: 12px;
   container: room / size;
+}
+@media (max-width: 639px) {
+  .room-stage {
+    --air: 12px;
+  }
+}
+/* Safety fallback for very short viewports (landscape phones): scroll rather than clip, with
+   the figure at a fixed, comfortable height. */
+@media (max-height: 539px) {
+  .landing {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .plate {
+    min-height: calc(100dvh - 2 * var(--frame-inset));
+  }
+  .room-stage {
+    flex: none;
+    height: 300px;
+  }
+}
+/* The gate's tag starts at its leader, and slides left just enough to stay inside the stage's
+   air (--at-x: the leader's place across the machine, from SortingRoom). */
+.room-callout-gate .room-tag {
+  --room-right: calc(
+    (100cqw + var(--mh) * var(--aspect) + var(--label-room)) / 2 -
+      var(--at-x, 0) * var(--mh) * var(--aspect) - var(--air)
+  );
+  translate: min(-1px, var(--room-right) - 100%) calc(-100% - 2px);
 }
 /* Off screen, in a hidden tab or paused, nothing on the stage keeps animating. */
 .room-stage[data-paused] *,
@@ -217,38 +269,29 @@
   animation-play-state: paused !important;
 }
 
-/* The machine (Drawing.tsx, machine.ts): about two thirds of the stage's height, at most
-   720px wide, centred across, standing on the stage's bottom edge (the status line is 16px
-   under it), keeping its own aspect. The spare height goes above it. HTML labels sit over it
-   at viewBox percentages, inside the stage. */
+/* The machine (Drawing.tsx, machine.ts): as large as the stage allows inside its air, keeping
+   its own aspect, with the label room on its right and, when it is drawn small, room under it
+   for the tray labels' tail (--tail-at, --tail-px: TRAY_LABEL_TAIL); all of it centred in the
+   stage. HTML labels sit over it at viewBox percentages, inside the stage. */
 .room-machine {
   --aspect: 1.5;
-  --mh: min(76cqh, 720px / var(--aspect));
+  --tail-at: 1;
+  --tail-px: 0px;
+  --avail-h: calc(100cqh - 2 * var(--air));
+  --mh: max(
+    0px,
+    min(
+      (100cqw - 2 * var(--air) - var(--label-room)) / var(--aspect),
+      var(--avail-h),
+      (var(--avail-h) - var(--tail-px)) / var(--tail-at)
+    )
+  );
+  --tail: max(0px, var(--tail-px) - (1 - var(--tail-at)) * var(--mh));
   position: absolute;
-  left: 50%;
-  bottom: 0;
+  top: calc((100cqh - var(--mh) - var(--tail)) / 2);
+  left: calc((100cqw - var(--mh) * var(--aspect) - var(--label-room)) / 2);
+  width: calc(var(--mh) * var(--aspect));
   height: var(--mh);
-  aspect-ratio: var(--aspect);
-  translate: -50% 0;
-}
-/* Narrow stages: fit the machine's core (no floor plate) beside room for the tray labels; the
-   floor runs off and is cropped at the stage edge. */
-@container room (max-width: 700px) {
-  .room-machine {
-    --label-room: 108px;
-    --bw: min((100cqw - var(--label-room) - 8px) / var(--core-w), 88cqh * var(--aspect));
-    height: auto;
-    width: var(--bw);
-    left: calc(
-      (100cqw - var(--label-room) - var(--bw) * var(--core-w)) / 2 - var(--bw) * var(--core-l)
-    );
-    translate: 0 0;
-  }
-}
-@media (max-width: 1023px) {
-  .room-stage {
-    overflow: clip;
-  }
 }
 .room-svg {
   display: block;
@@ -393,17 +436,35 @@
   }
 }
 
-/* The texture (Texture.tsx): sparse fictional payment strings, only inside a large Haven arch
-   behind the machine (the mark's outer arch as an SVG mask, 80% of the stage's height). A sage
-   copy shows inside an 80px hard-edged circle under the pointer, inside the arch only. Touch
-   and reduced motion: the base only. */
+/* The texture (Texture.tsx): sparse fictional payment strings, only inside a large Haven outer
+   arch behind the machine (a hard-edged SVG clipPath; geometry on .room-stage), with a faint
+   dashed outline of the same arch. A sage copy shows inside an 80px hard-edged circle under the
+   pointer, inside the arch only. Touch and reduced motion: the base only. A stage too short to
+   hold it shows no texture at all. */
+.room-arch {
+  position: absolute;
+  left: var(--arch-x);
+  top: var(--arch-y);
+  width: var(--arch-w);
+  height: var(--arch-h);
+  pointer-events: none;
+  user-select: none;
+}
+/* So does the gate's tag: the status line under the stage reports the same event. */
+@container room (max-height: 159px) {
+  .room-arch,
+  .room-callout-gate {
+    display: none;
+  }
+}
+.room-arch-defs {
+  position: absolute;
+}
 .room-texture {
-  --arch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='6 4 20 22'%3E%3Cpath d='M6 26V14A10 10 0 0 1 26 14V26Z'/%3E%3C/svg%3E");
   position: absolute;
   inset: 0;
   overflow: hidden;
-  pointer-events: none;
-  user-select: none;
+  clip-path: url(#room-arch-clip);
 }
 .room-texture > pre {
   position: absolute;
@@ -411,41 +472,40 @@
   margin: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  line-height: 20px;
+  line-height: 18px;
   letter-spacing: 0.08em;
   white-space: pre;
-  mask-image: var(--arch);
-  mask-repeat: no-repeat;
-  mask-position: 50% 100%;
-  mask-size: auto 80%;
 }
 .room-texture-base {
-  color: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  color: color-mix(in srgb, var(--foreground) 7%, var(--background));
 }
 .room-texture-reveal {
   display: none;
-  color: color-mix(in srgb, var(--brand) 40%, var(--background));
+  color: color-mix(in srgb, var(--brand) 45%, var(--background));
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  /* As specific as `.room-texture > pre`, whose single arch mask this replaces. */
-  .room-texture > .room-texture-reveal {
+  /* The pointer arrives in the stage's coordinates; the arch box sits at --arch-x / --arch-y. */
+  .room-texture-reveal {
     display: block;
-    mask-image:
-      var(--arch),
-      radial-gradient(
-        circle at var(--reveal-x, -200px) var(--reveal-y, -200px),
-        #000 calc(var(--reveal-r, 0px) - 0.5px),
-        transparent var(--reveal-r, 0px)
-      );
-    mask-repeat: no-repeat;
-    mask-position:
-      50% 100%,
-      0 0;
-    mask-size:
-      auto 80%,
-      100% 100%;
-    mask-composite: intersect;
+    clip-path: circle(
+      var(--reveal-r, 0px) at calc(var(--reveal-x, -200px) - var(--arch-x))
+        calc(var(--reveal-y, -200px) - var(--arch-y))
+    );
   }
+}
+.room-arch-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.room-arch-outline path {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 1px;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
 }
 
 /* The status line under the machine: the latest event (crossfading), the counter (rolling),
@@ -462,7 +522,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 2px 1.5rem;
-  margin-top: var(--s-status);
 }
 .room-status-line {
   min-width: 0;
@@ -528,72 +587,66 @@
   }
 }
 
-/* ---- Band 3: the headline and the footer ------------------------------------------------
-   The eyebrow and headline bottom-left, the subline bottom-right on the headline's baseline. */
-.plate-headline {
-  display: grid;
-  gap: 12px 48px;
-  margin-top: var(--s-stage-head);
-}
-@media (min-width: 1024px) {
-  .plate-headline {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: last baseline;
+/* ---- Short screens in one column --------------------------------------------------------
+   The figure is what shrinks first (it takes the height that is left), then its texture goes
+   (.room-arch). Before that, the copy's own gaps give a little, so the figure keeps a useful
+   size; on short phones the pill is the small one and the status row keeps one line. */
+@media (max-width: 1023px) and (max-height: 760px) {
+  .plate-copy {
+    --s-eyebrow: 12px;
+    --s-subline: 16px;
+    --s-cta: 24px;
+  }
+  .plate-main {
+    row-gap: 16px;
+  }
+  .plate-subline {
+    max-width: 40ch;
+  }
+  .room-stage {
+    margin-block: 8px;
   }
 }
-.plate-eyebrow {
-  margin-bottom: var(--s-eyebrow);
-}
-.landing-headline {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.05em;
-  line-height: 0.95;
-  font-size: clamp(40px, 5vw, 88px);
-  text-wrap: balance;
-}
-.landing-break {
-  display: none;
-}
-@media (min-width: 640px) {
+@media (max-width: 639px) and (max-height: 700px) {
+  .plate-copy {
+    --s-subline: 12px;
+    --s-cta: 20px;
+  }
   .landing-headline {
-    text-wrap: nowrap;
+    font-size: 36px;
   }
-  .landing-break {
-    display: inline;
+  .plate-subline {
+    max-width: none;
+    font-size: 14px;
+    line-height: 1.45;
   }
-}
-/* Each word is its own mask; the word rises into it. Padding keeps descenders unclipped. */
-.landing-mask {
-  display: inline-block;
-  overflow: hidden;
-  padding-bottom: 0.08em;
-  margin-bottom: -0.08em;
-  vertical-align: top;
-}
-.landing-word {
-  display: inline-block;
-}
-.plate-subline {
-  max-width: 32ch;
-  font-size: 15px;
-  line-height: 1.5;
-  text-wrap: pretty;
+  .plate-cta > a {
+    height: 32px;
+  }
+  .plate-main {
+    row-gap: 12px;
+  }
+  .room-stage {
+    --air: 8px;
+  }
+  .room-status {
+    flex-direction: row;
+    align-items: baseline;
+  }
 }
 
+/* ---- The footer: the trust line left, the legal line right (from 640px). No divider. ---- */
 .plate-footer {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 1.5rem;
-  margin-top: var(--s-head-foot);
   padding-bottom: var(--s-foot-bottom);
   font-size: 11px;
   line-height: 1.4;
 }
 .plate-footer-line {
-  white-space: nowrap;
-  font-size: min(11px, calc((100vw - 4rem) / 34));
+  text-wrap: balance;
 }
 .plate-footer-legal {
   display: none;
@@ -601,7 +654,7 @@
 }
 @media (min-width: 640px) {
   .plate-footer-line {
-    font-size: 11px;
+    white-space: nowrap;
   }
   .plate-footer-legal {
     display: block;
@@ -646,10 +699,11 @@
   [data-entrance] .frame-corner {
     animation: frame-pop var(--ms) var(--ease-out) var(--at) both;
   }
-  [data-entrance] .frame-ruler {
-    animation: ruler-in var(--ms) var(--ease-out) var(--at) both;
+  /* The machine draws itself (a growing dash, pathLength 1); faces fill in behind, and the
+     arch texture fades in behind it all. */
+  [data-entrance] .room-arch {
+    animation: landing-fade var(--ms) var(--ease-out) var(--at) both;
   }
-  /* The machine draws itself (a growing dash, pathLength 1); faces fill in behind. */
   [data-entrance] .m-part .ln-draw {
     animation:
       m-draw var(--ms) var(--ease-out) var(--at) both,
@@ -719,10 +773,5 @@
 @keyframes frame-pop {
   from {
     transform: scale(0);
-  }
-}
-@keyframes ruler-in {
-  from {
-    clip-path: inset(0 100% 0 0);
   }
 }

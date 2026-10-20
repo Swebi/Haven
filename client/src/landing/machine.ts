@@ -3,8 +3,9 @@
 import { arcYZ, bounds, boxFaces, iso, path, rectXY, type P3 } from './iso';
 
 export const GEOM = {
-  /** The ground plate the machine stands on (a faint dashed outline). */
-  floor: { x0: -26, x1: 300, y0: -46, y1: 92 },
+  /** The ground plate under the inbox and belt (a faint dashed outline). It ends short of the
+      trays, so their labels sit on bare ground and never cross a line. */
+  floor: { x0: -26, x1: 256, y0: -40, y1: 48 },
   /** The conveyor: a long platform; envelopes ride its centre lane. */
   belt: { x0: 0, x1: 250, y0: 0, y1: 40, top: 10, lanes: [5, 35], rollerEvery: 12.5 },
   /** The inbox over the belt's start: a drop slot (with a hinged flap) on top, a mouth at the front. */
@@ -24,8 +25,8 @@ export const GEOM = {
    * the inner arch sits on the front plane, in sage.
    */
   arch: { x: 150, depth: 5, cy: 20, outer: { r: 20, legs: 24 }, inner: { r: 10, legs: 22 } },
-  /** Three shallow trays past the belt's end. */
-  trays: { cx: 272, dx: 22, dy: 26, h: 5, lip: 2, ys: [-22, 20, 62] },
+  /** Three shallow trays past the belt's end, off the floor plate. */
+  trays: { cx: 282, dx: 22, dy: 26, h: 5, lip: 2, ys: [-22, 20, 62] },
   /** A flat envelope, centred on its position, standing on z = 0. */
   envelope: { dx: 12, dy: 17, dz: 1.2 },
   /** The lane the envelopes ride (y), and the queue's places (x), first in line nearest the gate. */
@@ -184,7 +185,7 @@ export interface TrayShape {
   rim: string;
   lip: string;
   /** Where the tray's envelopes stack (world), and its label anchor (screen): the tray's
-      right-hand corner, where the label has room along the diagonal. */
+      right-hand corner. Its label starts just right of it, where nothing is drawn. */
   centre: { x: number; y: number };
   labelAt: readonly [number, number];
   /** Hit area and focus ring (screen paths). */
@@ -277,39 +278,59 @@ export const LABELS = {
   gate: iso(A.x + A.depth / 2, A.cy, B.top + A.outer.legs + A.outer.r + 9),
 };
 
-/** The drawing's viewBox: everything above, plus room for the labels. */
+/** The drawing's viewBox: everything above, plus room for the labels over the inbox and gate.
+    The tray labels run off its right edge into room the stage reserves in px (landing.css). */
 export const VIEW = (() => {
+  const trays = rectXY(
+    T.cx - T.dx / 2,
+    T.cx + T.dx / 2,
+    Math.min(...T.ys) - T.dy / 2,
+    Math.max(...T.ys) + T.dy / 2,
+    0,
+  );
   const b = bounds([
     ...rectXY(F.x0, F.x1, F.y0, F.y1, 0),
+    ...trays,
     [A.x, A.cy, B.top + A.outer.legs + A.outer.r + 16],
-    [(IN.x0 + IN.x1) / 2, (IN.y0 + IN.y1) / 2, IN.top + 16],
+    [IN.x0, IN.y0, IN.top + 4 + 16],
   ]);
   const pad = 6;
-  return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 + 8 };
+  return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
 })();
 
+/** A tray label's height (11px type, 2px padding), and that plus the least gap between
+    neighbours, px. */
+const TRAY_LABEL_H = 15;
+const TRAY_LABEL_PITCH = TRAY_LABEL_H + 8;
+const MID = Math.floor(TRAY_SHAPES.length / 2);
+const labelTop = (i: number) => pct(TRAY_SHAPES[i]?.labelAt ?? [0, 0]).top;
+
 /**
- * The machine without its floor plate, as fractions of the viewBox width. Narrow stages scale
- * the drawing by this core (the floor is cropped at the stage edge), so phones get a bigger
- * machine (landing.css, `.room-machine` under 700px).
+ * Each tray label's `top`: beside its tray's right corner, but never closer than
+ * TRAY_LABEL_PITCH to its neighbour, whatever the drawing's scale (the trays step down 21
+ * viewBox units each, too little once the machine is drawn small). The stack spreads out from
+ * the middle tray: labels above it may rise, labels below it may drop. Both directions are
+ * clear of the drawing (right of a tray's corner nothing is drawn).
  */
-export const CORE = (() => {
-  const T2 = GEOM.trays;
-  const b = bounds([
-    ...rectXY(IN.x0, IN.x1, IN.y0, IN.y1, IN.top),
-    ...rectXY(IN.x0, IN.x1, IN.y0, IN.y1, B.top),
-    ...rectXY(B.x0, B.x1, B.y0, B.y1, 0),
-    [A.x, A.cy, B.top + A.outer.legs + A.outer.r],
-    ...rectXY(
-      T2.cx - T2.dx / 2,
-      T2.cx + T2.dx / 2,
-      Math.min(...T2.ys) - T2.dy / 2,
-      Math.max(...T2.ys) + T2.dy / 2,
-      0,
-    ),
-  ]);
-  return { left: (b.x - VIEW.x) / VIEW.w, width: b.w / VIEW.w };
-})();
+export const TRAY_LABEL_TOPS = TRAY_SHAPES.map((_, i) => {
+  if (i === MID) return labelTop(i);
+  const [from, to] = i < MID ? [i, MID] : [MID, i];
+  const terms = Array.from({ length: to - from + 1 }, (_, k) => {
+    const j = from + k;
+    const offset = Math.abs(i - j) * TRAY_LABEL_PITCH;
+    return `${labelTop(j)} ${i < MID ? '-' : '+'} ${String(offset)}px`;
+  });
+  return `${i < MID ? 'min' : 'max'}(${terms.join(', ')})`;
+});
+
+/**
+ * How far the last tray label can hang below the drawing: `px - (1 - at) * height` (landing.css
+ * reserves it, so the stack never leaves the stage).
+ */
+export const TRAY_LABEL_TAIL = {
+  at: (((TRAY_SHAPES[MID]?.labelAt[1] ?? 0) - VIEW.y) / VIEW.h).toFixed(4),
+  px: (TRAY_SHAPES.length - 1 - MID) * TRAY_LABEL_PITCH + TRAY_LABEL_H / 2,
+};
 
 /** A screen point as a percentage of the viewBox, for HTML labels laid over the drawing. */
 export function pct([x, y]: readonly [number, number]): { left: string; top: string } {

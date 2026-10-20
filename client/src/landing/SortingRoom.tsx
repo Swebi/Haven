@@ -8,7 +8,16 @@ import { TRAYS } from './demoData';
 import { Belt, Floor, Gate, Inbox, InboxInside, TrayBack, TrayFront } from './Drawing';
 import { useActive, usePointerReveal } from './hooks';
 import { iso, type P3 } from './iso';
-import { CORE, ENVELOPE, GEOM, LABELS, TRAY_SHAPES, VIEW, pct } from './machine';
+import {
+  ENVELOPE,
+  GEOM,
+  LABELS,
+  TRAY_LABEL_TAIL,
+  TRAY_LABEL_TOPS,
+  TRAY_SHAPES,
+  VIEW,
+  pct,
+} from './machine';
 import { scene } from './scene';
 import { Texture } from './Texture';
 
@@ -191,9 +200,9 @@ export function SortingRoom({ play, elapsed }: { play: boolean; elapsed: number 
           aria-hidden="true"
           style={
             {
-              '--aspect': String(VIEW.w / VIEW.h),
-              '--core-l': CORE.left.toFixed(4),
-              '--core-w': CORE.width.toFixed(4),
+              '--aspect': (VIEW.w / VIEW.h).toFixed(4),
+              '--tail-at': TRAY_LABEL_TAIL.at,
+              '--tail-px': `${String(TRAY_LABEL_TAIL.px)}px`,
             } as CSSProperties
           }
         >
@@ -226,7 +235,10 @@ export function SortingRoom({ play, elapsed }: { play: boolean; elapsed: number 
             <span
               key={t.label}
               className="room-label room-label-side room-enter"
-              style={pct(TRAY_SHAPES[i]?.labelAt ?? [0, 0])}
+              style={{
+                left: pct(TRAY_SHAPES[i]?.labelAt ?? [0, 0]).left,
+                top: TRAY_LABEL_TOPS[i],
+              }}
             >
               {t.label}
             </span>
@@ -234,7 +246,15 @@ export function SortingRoom({ play, elapsed }: { play: boolean; elapsed: number 
           {gateTag && (
             <span key={gateTag.key} className="room-callout room-callout-gate">
               <span className="room-leader" style={gateTag.leader} />
-              <span className="room-tag" style={gateTag.tag}>
+              <span
+                className="room-tag"
+                style={
+                  {
+                    ...gateTag.tag,
+                    '--at-x': String(parseFloat(gateTag.tag.left) / 100),
+                  } as CSSProperties
+                }
+              >
                 {gateTag.text}
               </span>
             </span>
@@ -252,7 +272,7 @@ export function SortingRoom({ play, elapsed }: { play: boolean; elapsed: number 
 
       <div
         className="room-status label-plain landing-enter"
-        style={scene(SCENE.caption.at, SCENE.caption.ms)}
+        style={scene(SCENE.status.at, SCENE.status.ms)}
       >
         <p className="room-status-line" aria-hidden="true">
           <span key={status} className="room-status-text">

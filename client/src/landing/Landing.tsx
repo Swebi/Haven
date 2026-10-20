@@ -1,3 +1,4 @@
+import { clsx } from 'clsx';
 import { useEffect, useState } from 'react';
 import { AppLink } from '@/components/AppLink';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -13,6 +14,10 @@ import { entranceElapsed, scene } from './scene';
 import { SortingRoom } from './SortingRoom';
 import './landing.css';
 
+/** The trust line's claims; on phones it wraps only after a separator. */
+const TRUST = COPY.trust.split(' · ');
+const TRUST_SEP = `${String.fromCharCode(160)}· `;
+
 /** The entrance plays once per page load: coming back to `/` (history) shows the final state. */
 let entrancePlayed = false;
 
@@ -23,6 +28,8 @@ let entrancePlayed = false;
  */
 export function Landing() {
   const reduced = useReducedMotion();
+  const { status } = useAuth();
+  const authed = status === 'authenticated';
   const [play] = useState(() => !entrancePlayed && !reduced);
   // How far the prerendered shell's entrance already got: the machine's timers start there.
   const [elapsed] = useState(() => (play ? entranceElapsed() : 0));
@@ -35,44 +42,70 @@ export function Landing() {
       <div className="plate">
         <Frame />
 
-        <header className="plate-nav landing-enter" style={scene(SCENE.nav.at, SCENE.nav.ms)}>
-          <Wordmark />
-          <div className="plate-actions">
+        <header className="plate-nav">
+          <div className="landing-enter" style={scene(SCENE.wordmark.at, SCENE.wordmark.ms)}>
+            <Wordmark />
+          </div>
+          <div
+            className="plate-actions landing-enter"
+            style={scene(SCENE.navControls.at, SCENE.navControls.ms)}
+          >
             <ThemeToggle />
-            <Ctas />
+            {!authed && (
+              <AppLink
+                to="/login"
+                className={pill('outline', 'sm')}
+                onPointerEnter={warmApp}
+                onFocus={warmApp}
+              >
+                {COPY.cta.login}
+              </AppLink>
+            )}
           </div>
         </header>
 
-        <div
-          className="plate-meta label-mono landing-enter"
-          style={scene(SCENE.meta.at, SCENE.meta.ms)}
-        >
-          <span>{COPY.meta.fig}</span>
-          <span>{COPY.meta.page}</span>
-        </div>
-
-        <SortingRoom play={play} elapsed={elapsed} />
-
-        <section className="plate-headline" aria-labelledby="landing-headline">
-          <div>
+        <main className="plate-main">
+          <section className="plate-copy" aria-labelledby="landing-headline">
             <p
               className="plate-eyebrow label-plain landing-enter"
-              style={scene(SCENE.meta.at, SCENE.meta.ms)}
+              style={scene(SCENE.eyebrow.at, SCENE.eyebrow.ms)}
             >
               {COPY.eyebrow}
             </p>
             <Headline />
-          </div>
-          <p
-            className="plate-subline landing-enter text-muted-foreground"
-            style={scene(SCENE.subline.at, SCENE.subline.ms)}
-          >
-            {COPY.subline}
-          </p>
-        </section>
+            <p
+              className="plate-subline landing-enter text-muted-foreground"
+              style={scene(SCENE.subline.at, SCENE.subline.ms)}
+            >
+              {COPY.subline}
+            </p>
+            <div className="plate-cta landing-enter" style={scene(SCENE.cta.at, SCENE.cta.ms)}>
+              <AppLink
+                to={authed ? '/' : '/register'}
+                className={pill('default', 'lg', 'group/cta')}
+                onPointerEnter={warmApp}
+                onFocus={warmApp}
+              >
+                {authed ? COPY.cta.signedIn : COPY.cta.primary}
+                <ArrowRight aria-hidden="true" className="cta-arrow size-3.5" strokeWidth={1.5} />
+              </AppLink>
+            </div>
+          </section>
+
+          <figure className="plate-figure">
+            <SortingRoom play={play} elapsed={elapsed} />
+          </figure>
+        </main>
 
         <footer className="plate-footer text-muted-foreground font-mono lowercase">
-          <p className="plate-footer-line">{COPY.trust}</p>
+          <p className="plate-footer-line">
+            {TRUST.map((part, i) => (
+              <span key={part}>
+                {i > 0 && TRUST_SEP}
+                <span className="whitespace-nowrap">{part}</span>
+              </span>
+            ))}
+          </p>
           <p className="plate-footer-legal">{COPY.legal}</p>
         </footer>
       </div>
@@ -81,9 +114,9 @@ export function Landing() {
 }
 
 /**
- * The plate's furniture: a dashed hairline frame that draws out from its corners, a small sage
- * square on each corner, and faint ruler ticks along the top and bottom (an SVG pattern: 1px
- * every 12px, every tenth taller). Decorative only.
+ * The plate's furniture: a dashed hairline frame, identical on all four sides, that draws out
+ * from its corners, and a small sage square on each corner. Nothing else on any edge.
+ * Decorative only.
  */
 function Frame() {
   const edge = (side: string) => (
@@ -106,25 +139,6 @@ function Frame() {
       {edge('right')}
       {edge('bottom')}
       {edge('left')}
-      <svg className="frame-ruler-defs" aria-hidden="true" width="0" height="0">
-        <defs>
-          <pattern id="plate-ticks" width="120" height="7" patternUnits="userSpaceOnUse">
-            {Array.from({ length: 10 }, (_, i) => (
-              <line key={i} x1={i * 12 + 0.5} x2={i * 12 + 0.5} y1="0" y2={i === 0 ? 7 : 4} />
-            ))}
-          </pattern>
-        </defs>
-      </svg>
-      {(['top', 'bottom'] as const).map((side) => (
-        <svg
-          key={side}
-          className={`frame-ruler frame-ruler-${side}`}
-          style={scene(SCENE.rulers.at, SCENE.rulers.ms)}
-          aria-hidden="true"
-        >
-          <rect width="100%" height="100%" fill="url(#plate-ticks)" />
-        </svg>
-      ))}
       {corner('tl')}
       {corner('tr')}
       {corner('br')}
@@ -134,69 +148,53 @@ function Frame() {
 }
 
 /**
- * "The home for all your transactions": no full stop, "home" in the accent, a break after
- * "all" from 640px. Every word rises inside its own mask, so the reveal works on any wrap. The
- * visible words are hidden from assistive tech, which reads the heading's label instead.
+ * "The home for all your transactions": no full stop, "home" in the accent, exactly three lines
+ * from 640px (COPY.headlineLines), free to wrap below. Every word rises inside its own mask, line
+ * by line, so the reveal works on any wrap. The visible words are hidden from assistive tech,
+ * which reads the heading's label instead.
  */
 function Headline() {
-  const words = COPY.headline.split(' ');
   return (
     <h1 id="landing-headline" className="landing-headline" aria-label={COPY.headline}>
-      {words.map((word, i) => (
-        <span key={i} aria-hidden="true">
-          {i > 0 && ' '}
-          <span className="landing-mask">
-            <span
-              className={word === COPY.headlineAccent ? 'landing-word text-brand' : 'landing-word'}
-              style={scene(SCENE.headline.at + i * SCENE.headline.wordStagger, SCENE.headline.ms)}
-            >
-              {word}
+      {HEADLINE.map((line, l) => (
+        <span key={l} className="landing-line" aria-hidden="true">
+          {l > 0 && ' '}
+          {line.map(({ word, i }, w) => (
+            <span key={i}>
+              {w > 0 && ' '}
+              <span className="landing-mask">
+                <span
+                  className={
+                    word === COPY.headlineAccent ? 'landing-word text-brand' : 'landing-word'
+                  }
+                  style={scene(
+                    SCENE.headline.at + i * SCENE.headline.wordStagger,
+                    SCENE.headline.ms,
+                  )}
+                >
+                  {word}
+                </span>
+              </span>
             </span>
-          </span>
-          {word === COPY.headlineBreakAfter && <br className="landing-break" />}
+          ))}
         </span>
       ))}
     </h1>
   );
 }
 
+/** The headline's lines as words, each with its place in the whole (for the stagger). */
+const HEADLINE = (() => {
+  let i = 0;
+  return COPY.headlineLines.map((line) => line.split(' ').map((word) => ({ word, i: i++ })));
+})();
+
+/** The Button's classes on real links (no class merging, so no tailwind-merge in the entry). */
+function pill(variant: 'default' | 'outline', size: 'sm' | 'lg', extra = '') {
+  return clsx(buttonVariants({ variant, size }), extra);
+}
+
 /** Warms the app chunk on intent, so "log in" and "get started" open without a wait. */
 function warmApp() {
   void loadApp();
-}
-
-/** The call-to-action pair; a known session gets "open haven" instead. */
-function Ctas() {
-  const { status } = useAuth();
-  // The Button's classes on real links (no class merging, so no tailwind-merge in the entry).
-  const pill = (variant: 'default' | 'outline', extra: string) =>
-    `${buttonVariants({ variant, size: 'sm' })} ${extra}`;
-  if (status === 'authenticated') {
-    return (
-      <AppLink to="/" className={pill('default', '')} onPointerEnter={warmApp} onFocus={warmApp}>
-        {COPY.cta.signedIn}
-      </AppLink>
-    );
-  }
-  return (
-    <>
-      <AppLink
-        to="/login"
-        className={pill('outline', 'plate-pill')}
-        onPointerEnter={warmApp}
-        onFocus={warmApp}
-      >
-        {COPY.cta.secondary}
-      </AppLink>
-      <AppLink
-        to="/register"
-        className={pill('default', 'plate-pill group/cta')}
-        onPointerEnter={warmApp}
-        onFocus={warmApp}
-      >
-        {COPY.cta.primary}
-        <ArrowRight aria-hidden="true" className="cta-arrow size-3.5" strokeWidth={1.5} />
-      </AppLink>
-    </>
-  );
 }

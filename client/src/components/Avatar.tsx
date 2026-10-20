@@ -111,14 +111,19 @@ const TRAITS = { 'eye.rx': 0.95, 'eye.scale': 0.9, 'eye.ratio': 0.2 };
 /** How far the eyes travel when following the cursor, in viewBox units (the face is 100 wide). */
 const GAZE_TRAVEL = 3;
 
+/** No email yet (the empty login form): Haven's own sage, not whatever "haven" happens to hash to. */
+const DEFAULT_SWATCH = BODIES[1];
+
 /** FNV-1a. Small, stable, and only used to choose a colour. */
-function swatchFor(seed: string) {
+function swatchFor(email: string) {
+  const seed = email.trim().toLowerCase();
+  if (!seed) return DEFAULT_SWATCH;
   let h = 0x811c9dc5;
-  for (const ch of seed.trim().toLowerCase()) {
+  for (const ch of seed) {
     h ^= ch.codePointAt(0) ?? 0;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return BODIES[h % BODIES.length] ?? BODIES[0];
+  return BODIES[h % BODIES.length] ?? DEFAULT_SWATCH;
 }
 
 interface Props {
@@ -181,7 +186,7 @@ function BasicAvatar({
 }: Omit<Props, 'live'>) {
   const reduced = useReducedMotion();
   const seed = email.trim() || 'haven';
-  const swatch = swatchFor(seed);
+  const swatch = swatchFor(email);
   const { ref } = useGaze({ travel: GAZE_TRAVEL, lookAt: 'pointer' });
   const label = email.trim() ? `Avatar for ${email.trim()}` : 'Haven avatar';
   const common = {
@@ -244,7 +249,7 @@ function LiveAvatar({
   const reduced = useReducedMotion();
   const hidden = useTabHidden();
   const seed = email.trim() || 'haven';
-  const swatch = swatchFor(seed);
+  const swatch = swatchFor(email);
   const label = email.trim() ? `Avatar for ${email.trim()}` : 'Haven avatar';
   const { ref: gazeRef, lookAt } = useGaze({
     travel: LIFE.eyes.travel,

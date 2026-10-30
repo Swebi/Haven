@@ -15,6 +15,8 @@ import {
  */
 
 export const PAGE_SIZE = 50;
+/** The most rows one page may ask for (the spreadsheet export reads the list in big pages). */
+export const MAX_PAGE_SIZE = 500;
 
 export const sortParam = z.enum(['date', 'vendor', 'amount', 'category']).default('date');
 export const dirParam = z.enum(['asc', 'desc']).optional();
@@ -141,6 +143,7 @@ export async function listTransactions(
   sort: SortKey,
   dir: 'asc' | 'desc',
   cursor: string | undefined,
+  pageSize: number = PAGE_SIZE,
 ): Promise<{ transactions: WireTransaction[]; nextCursor: string | null }> {
   const cols = columns(sort, dir);
   const where = [
@@ -169,7 +172,7 @@ export async function listTransactions(
       LEFT JOIN "Category" c ON c.id = t."categoryId"
       WHERE ${Prisma.join(where, ' AND ')}
       ORDER BY ${Prisma.join(order)}
-      LIMIT ${PAGE_SIZE + 1}
+      LIMIT ${pageSize + 1}
     )
     SELECT ${TRANSACTION_ROW_COLUMNS}, ${Prisma.join(keyNames)}
     FROM page
@@ -179,10 +182,10 @@ export async function listTransactions(
     LEFT JOIN "Account" a ON a.id = t."accountId"
     ORDER BY ${Prisma.join(order)}`;
 
-  const page = rows.slice(0, PAGE_SIZE);
+  const page = rows.slice(0, pageSize);
   const last = page.at(-1);
   const nextCursor =
-    rows.length > PAGE_SIZE && last
+    rows.length > pageSize && last
       ? encodeCursor(cols.map((_, i) => last[`k${String(i)}`] ?? ''))
       : null;
   return { transactions: page.map(serializeTransactionRow), nextCursor };

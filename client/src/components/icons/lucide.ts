@@ -11,6 +11,7 @@ export {
   default as ChevronRightIcon,
 } from 'lucide-react/dist/esm/icons/chevron-right.mjs';
 export { default as CircleIcon } from 'lucide-react/dist/esm/icons/circle.mjs';
+export { default as Download } from 'lucide-react/dist/esm/icons/download.mjs';
 export { default as Info } from 'lucide-react/dist/esm/icons/info.mjs';
 export { default as LogOut } from 'lucide-react/dist/esm/icons/log-out.mjs';
 export { default as Moon } from 'lucide-react/dist/esm/icons/moon.mjs';

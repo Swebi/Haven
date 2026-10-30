@@ -6,7 +6,13 @@ import { prisma } from '../lib/prisma.js';
 import { notFound } from '../lib/errors.js';
 import { currentUser } from '../middleware/auth.js';
 import { listDates } from '../services/ledger.js';
-import { defaultDir, dirParam, listTransactions, sortParam } from '../services/transaction-list.js';
+import {
+  defaultDir,
+  dirParam,
+  listTransactions,
+  MAX_PAGE_SIZE,
+  sortParam,
+} from '../services/transaction-list.js';
 import { tagTransaction } from '../services/tagging.js';
 
 export const dataRouter = Router();
@@ -20,12 +26,14 @@ const listQuery = z.object({
   day: dayParam.optional(),
   sort: sortParam,
   dir: dirParam,
+  /** Rows per page; the list scrolls in 50s, the spreadsheet export asks for more. */
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
   /** From the previous page's `nextCursor`. */
   cursor: z.string().min(1).max(2000).optional(),
 });
 
 /**
- * One page (50 rows) of the list, sorted by `sort`/`dir` on the server. `nextCursor` is null on
+ * One page (50 rows, or `limit`) of the list, sorted by `sort`/`dir` on the server. `nextCursor` is null on
  * the last page. The figures (hero, rows, heatmap, counts) come from their own endpoints, so the
  * page never has to load every payment of a long range.
  */
@@ -47,6 +55,7 @@ dataRouter.get('/transactions', async (req, res) => {
     q.sort,
     q.dir ?? defaultDir(q.sort),
     q.cursor,
+    q.limit,
   );
   res.json({ transactions, nextCursor });
 });

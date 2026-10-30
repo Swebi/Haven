@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AccountsBlock } from '@/components/AccountsBlock';
 import { DemoBanner, NoIndex } from '@/components/DemoBanner';
+import { ExportButton } from '@/components/ExportButton';
 import { BankMark } from '@/components/BankMark';
 import { Wordmark } from '@/components/Wordmark';
 import { Dot } from '@/components/Dot';
@@ -435,6 +436,9 @@ export function Ledger() {
       ),
     [accounts.error, accountsData, accountId, retryAccounts, selectAccount, renameAccount],
   );
+  // The table as it shows now, for the export button (the aside only renders once the range is
+  // known, so `shownRange` is the range the list uses).
+  const exportView = useMemo(() => ({ ...view, range: shownRange }), [view, shownRange]);
   const summaryAside = useMemo(
     () => (
       <div className="flex items-center gap-2">
@@ -450,9 +454,20 @@ export function Ledger() {
           firstDate={firstDate}
           onChange={selectRange}
         />
+        <ExportButton view={exportView} />
       </div>
     ),
-    [monthList, rangeMonth, overviewMonth, selectMonth, shownRange, today, firstDate, selectRange],
+    [
+      monthList,
+      rangeMonth,
+      overviewMonth,
+      selectMonth,
+      shownRange,
+      today,
+      firstDate,
+      selectRange,
+      exportView,
+    ],
   );
   const heatmap = useMemo(
     () => (

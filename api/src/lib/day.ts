@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { addDays, endOfMonthDay } from './calendar.js';
+
+export { addDays, endOfMonthDay };
 
 /**
  * Haven's ONE calendar. Days are YYYY-MM-DD in Asia/Kolkata (there is no per-user timezone
@@ -38,13 +41,6 @@ export function isDay(value: string): boolean {
 
 export const dayParam = z.string().refine(isDay, 'Dates must look like YYYY-MM-DD.');
 
-/** "2026-10-31" + 1 -> "2026-11-01". Pure calendar arithmetic on day strings. */
-export function addDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
 /** A day as the value Prisma compares a @db.Date column with. */
 export function dayToDate(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
@@ -67,14 +63,6 @@ export const rangeQuery = z
     return { from: r.from, to: r.to > today ? today : r.to };
   })
   .refine((r) => r.from <= r.to, 'The range cannot start after today.');
-
-/** The last day of the month `day` falls in. */
-export function endOfMonthDay(day: string): string {
-  const d = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() + 1);
-  d.setUTCDate(0);
-  return d.toISOString().slice(0, 10);
-}
 
 /** A calendar month as a range, `to` clamped to today (so this month means month to date). */
 export function monthDays(month: string, today: string): { from: string; to: string } {

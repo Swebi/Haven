@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { shiftMonth } from './calendar.js';
 import { todayIst } from './day.js';
+
+export { shiftMonth };
 
 /** Optional ?accountId= filter. Queries stay scoped by userId, so a foreign id matches nothing. */
 export const accountIdParam = z.string().min(1).max(64).optional();
@@ -21,11 +24,4 @@ export function toDateOnly(date: Date): string {
 /** YYYY-MM for today in IST (the one calendar lives in `day.ts`). */
 export function currentMonth(): string {
   return todayIst().slice(0, 7);
-}
-
-/** "2026-01" shifted by -1 -> "2025-12". */
-export function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }

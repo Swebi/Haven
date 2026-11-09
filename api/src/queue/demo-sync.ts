@@ -1,5 +1,9 @@
 import { UnrecoverableError, type Job } from 'bullmq';
-import { DEMO_ACCOUNTS } from '../data/demo-ledger.js';
+import {
+  DEMO_ACCOUNTS,
+  DEMO_SYNC_BATCH as BATCH,
+  type DemoAccountKey,
+} from '../data/demo-ledger.js';
 import { addDays, todayIst } from '../lib/day.js';
 import { parseMoney } from '../lib/money.js';
 import { prisma } from '../lib/prisma.js';
@@ -12,41 +16,6 @@ import type { SyncProgress, SyncResult, SyncUserData } from './sync-queue.js';
  * a small fictional batch (two of them untagged, and Swiggy / Uber matched to the
  * vendor rules already on the demo user).
  */
-const BATCH = [
-  {
-    merchant: 'SWIGGY',
-    vpa: 'swiggy.orders@hdfcbank',
-    rupees: 286,
-    account: 'salary' as const,
-    dayOffset: 0,
-    bare: false,
-  },
-  {
-    merchant: 'UBER INDIA',
-    vpa: 'uber.rides@axisbank',
-    rupees: 164,
-    account: 'salary' as const,
-    dayOffset: -1,
-    bare: false,
-  },
-  {
-    merchant: 'Sri Muthukumaran Medical and General Stores and Diagnostics',
-    vpa: 'muthukumaran.medicals@okicici',
-    rupees: 128,
-    account: 'debit' as const,
-    dayOffset: 0,
-    bare: true,
-  },
-  {
-    merchant: 'CHAI POINT',
-    vpa: 'chaipoint.indiranagar@ybl',
-    rupees: 10,
-    account: 'debit' as const,
-    dayOffset: 0,
-    bare: true,
-  },
-];
-
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -73,7 +42,7 @@ export async function runDemoSync(job: Job<SyncUserData>): Promise<SyncResult> {
     where: { userId },
     select: { id: true, kind: true, last4: true },
   });
-  const accountFor = (key: 'salary' | 'debit') => {
+  const accountFor = (key: DemoAccountKey) => {
     const spec = DEMO_ACCOUNTS[key];
     const row = accounts.find((a) => a.kind === spec.kind && a.last4.trim() === spec.last4);
     if (!row) throw new UnrecoverableError('The demo accounts are missing.');

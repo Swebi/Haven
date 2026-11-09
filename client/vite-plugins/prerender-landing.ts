@@ -10,12 +10,19 @@ import type { Plugin } from 'vite';
  * they never see it flash.
  */
 export function prerenderLanding(): Plugin {
+  // The build's mode, so the prerender reads the same .env.<mode> file (VITE_STATIC_DEMO, ...)
+  // as the client build it ends up in. Otherwise its HTML would not match what React renders.
+  let mode: string | undefined;
   return {
     name: 'haven-prerender-landing',
     apply: 'build',
+    configResolved(config) {
+      mode = config.mode;
+    },
     async transformIndexHtml(html) {
       const { createServer } = await import('vite');
       const server = await createServer({
+        mode,
         server: { middlewareMode: true, hmr: false, ws: false },
         appType: 'custom',
         logLevel: 'error',

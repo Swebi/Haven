@@ -8,8 +8,7 @@
  * two steps back is a trip, so its net is negative. The current month keeps its bills
  * tagged and leaves most new day-to-day payments untagged.
  */
-import { addDays, endOfMonthDay } from '../lib/day.js';
-import { shiftMonth } from '../lib/month.js';
+import { addDays, endOfMonthDay, shiftMonth } from '../lib/calendar.js';
 
 export const DEMO_BANK = 'hdfc';
 
@@ -33,6 +32,55 @@ export interface DemoDraft {
   slug: string | null;
   taggedBy: DemoTaggedBy | null;
 }
+
+/**
+ * What a pretend inbox sync adds to the demo ledger (see `queue/demo-sync.ts` and the browser's
+ * own demo, `client/src/demo`): two payments that match a vendor rule and two that do not.
+ * `bare` ones are never matched to a rule.
+ */
+export interface DemoSyncItem {
+  merchant: string;
+  vpa: string;
+  rupees: number;
+  account: DemoAccountKey;
+  dayOffset: number;
+  bare: boolean;
+}
+
+export const DEMO_SYNC_BATCH: readonly DemoSyncItem[] = [
+  {
+    merchant: 'SWIGGY',
+    vpa: 'swiggy.orders@hdfcbank',
+    rupees: 286,
+    account: 'salary',
+    dayOffset: 0,
+    bare: false,
+  },
+  {
+    merchant: 'UBER INDIA',
+    vpa: 'uber.rides@axisbank',
+    rupees: 164,
+    account: 'salary',
+    dayOffset: -1,
+    bare: false,
+  },
+  {
+    merchant: 'Sri Muthukumaran Medical and General Stores and Diagnostics',
+    vpa: 'muthukumaran.medicals@okicici',
+    rupees: 128,
+    account: 'debit',
+    dayOffset: 0,
+    bare: true,
+  },
+  {
+    merchant: 'CHAI POINT',
+    vpa: 'chaipoint.indiranagar@ybl',
+    rupees: 10,
+    account: 'debit',
+    dayOffset: 0,
+    bare: true,
+  },
+];
 
 /** Merchants whose repeats are a vendor rule. Keys are toMerchantKey(merchant). */
 export const DEMO_RULES: readonly { merchant: string; slug: string }[] = [

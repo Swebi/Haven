@@ -8,7 +8,7 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { useAuth } from '@/context/auth-context';
 import { useNavigateTo } from '@/context/navigation-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { demoEnabled } from '@/lib/demo';
+import { demoEnabled, staticDemo } from '@/lib/demo';
 import { SCENE } from '@/lib/motion';
 import { loadApp } from '@/appChunk';
 import { COPY } from './copy';
@@ -35,6 +35,8 @@ export function Landing() {
   const enter = useNavigateTo();
   const authed = status === 'authenticated';
   const showDemo = demoEnabled && !authed;
+  // A build with no API has no accounts: "view demo" is the way in, so it takes the primary slot.
+  const demoOnly = staticDemo && !authed;
   const [busy, setBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
   const [play] = useState(() => !entrancePlayed && !reduced);
@@ -74,7 +76,7 @@ export function Landing() {
             style={scene(SCENE.navControls.at, SCENE.navControls.ms)}
           >
             <ThemeToggle />
-            {!authed && (
+            {!authed && !demoOnly && (
               <AppLink
                 to="/login"
                 className={pill('outline', 'sm')}
@@ -103,17 +105,33 @@ export function Landing() {
               {COPY.subline}
             </p>
             <div className="plate-cta">
-              <AppLink
-                to={authed ? '/' : '/register'}
-                className={clsx(pill('default', 'lg', 'group/cta'), 'landing-enter')}
-                style={scene(SCENE.cta.at, SCENE.cta.ms)}
-                onPointerEnter={warmApp}
-                onFocus={warmApp}
-              >
-                {authed ? COPY.cta.signedIn : COPY.cta.primary}
-                <ArrowRight aria-hidden="true" className="cta-arrow size-3.5" strokeWidth={1.5} />
-              </AppLink>
-              {showDemo && (
+              {demoOnly ? (
+                <a
+                  href="/demo"
+                  className={clsx(pill('default', 'lg', 'group/cta'), 'landing-enter')}
+                  style={scene(SCENE.cta.at, SCENE.cta.ms)}
+                  onPointerEnter={warmApp}
+                  onFocus={warmApp}
+                  onPointerDown={warmApp}
+                  onClick={onDemo}
+                  aria-busy={busy || undefined}
+                >
+                  {busy ? 'opening…' : COPY.cta.demo}
+                  <ArrowRight aria-hidden="true" className="cta-arrow size-3.5" strokeWidth={1.5} />
+                </a>
+              ) : (
+                <AppLink
+                  to={authed ? '/' : '/register'}
+                  className={clsx(pill('default', 'lg', 'group/cta'), 'landing-enter')}
+                  style={scene(SCENE.cta.at, SCENE.cta.ms)}
+                  onPointerEnter={warmApp}
+                  onFocus={warmApp}
+                >
+                  {authed ? COPY.cta.signedIn : COPY.cta.primary}
+                  <ArrowRight aria-hidden="true" className="cta-arrow size-3.5" strokeWidth={1.5} />
+                </AppLink>
+              )}
+              {showDemo && !demoOnly && (
                 <a
                   href="/demo"
                   className={clsx(pill('outline', 'lg'), 'landing-enter')}

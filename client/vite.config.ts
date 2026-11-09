@@ -11,7 +11,11 @@ export default defineConfig({
     rolldownOptions: { plugins: [phosphorRegularDeps] },
   },
   resolve: {
-    alias: { '@': path.resolve(import.meta.dirname, 'src') },
+    alias: {
+      '@': path.resolve(import.meta.dirname, 'src'),
+      // Pure, dependency-free API modules the in-browser demo shares (data/, lib/calendar, lib/text).
+      '@api': path.resolve(import.meta.dirname, '../api/src'),
+    },
   },
   server: {
     port: 5173,

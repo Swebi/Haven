@@ -3,6 +3,7 @@ import { AppLink } from '@/components/AppLink';
 import { ArrowRight } from '@/components/icons/lucide';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/auth-context';
+import { staticDemo } from '@/lib/demo';
 
 /** The ledger (including the demo) should not be indexed. The public landing stays as it is. */
 export function NoIndex() {
@@ -39,12 +40,15 @@ export function DemoBanner() {
           >
             exit demo
           </Button>
-          <Button size="xs" className="px-3" asChild>
-            <AppLink to="/register">
-              sign up
-              <ArrowRight aria-hidden="true" className="size-3" strokeWidth={1.5} />
-            </AppLink>
-          </Button>
+          {/* A build with no API has no accounts to sign up for. */}
+          {!staticDemo && (
+            <Button size="xs" className="px-3" asChild>
+              <AppLink to="/register">
+                sign up
+                <ArrowRight aria-hidden="true" className="size-3" strokeWidth={1.5} />
+              </AppLink>
+            </Button>
+          )}
         </div>
       </div>
     </div>

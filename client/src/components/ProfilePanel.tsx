@@ -23,6 +23,7 @@ import { useAuth } from '@/context/auth-context';
 import { useTheme, type ThemePreference } from '@/context/theme-context';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
+import { staticDemo } from '@/lib/demo';
 import { relativeTime } from '@/lib/format';
 import type { GoogleStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -188,12 +189,14 @@ function DemoGmail() {
       <p className="text-muted-foreground font-mono text-xs">
         gmail is turned off in the demo. nothing here is connected to an inbox.
       </p>
-      <Button size="sm" asChild>
-        <AppLink to="/register">
-          sign up
-          <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
-        </AppLink>
-      </Button>
+      {!staticDemo && (
+        <Button size="sm" asChild>
+          <AppLink to="/register">
+            sign up
+            <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+          </AppLink>
+        </Button>
+      )}
     </div>
   );
 }

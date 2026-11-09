@@ -1,4 +1,5 @@
 import { clearAuthHint } from './authHint';
+import { staticDemo } from './demo';
 
 export class ApiError extends Error {
   constructor(
@@ -17,11 +18,27 @@ interface ErrorBody {
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
+type Options = { method?: Method; body?: unknown; signal?: AbortSignal };
+
+/**
+ * A build without an API (`VITE_STATIC_DEMO=true`): the in-browser demo answers. It is a
+ * separate chunk, fetched on the first request, so the landing never loads it.
+ */
+async function staticAnswer<T>(path: string, options: Options): Promise<T> {
+  const { handle } = await import('@/demo');
+  try {
+    const data = await handle(path, options.method ?? 'GET', options.body);
+    if (options.signal?.aborted) throw new DOMException('The request was cancelled.', 'AbortError');
+    return data as T;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) clearAuthHint();
+    throw err;
+  }
+}
+
 /** The one way the client talks to the API. Cookies carry the session. */
-export async function api<T>(
-  path: string,
-  options: { method?: Method; body?: unknown; signal?: AbortSignal } = {},
-): Promise<T> {
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  if (staticDemo) return staticAnswer<T>(path, options);
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {

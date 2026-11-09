@@ -18,7 +18,7 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": { "@/*": ["./src/*"], "@api/*": ["../api/src/*"] }
   },
   "include": ["src"]
 }

@@ -23,9 +23,13 @@ Privacy is built into the data model: Gmail access is read-only, only the last 4
 
 ### 1. The ledger
 
-<img width="900" alt="The ledger: accounts, monthly in and out, and spending by category" src="assets/screenshots/ledger.png" />
+<img width="900"  alt="image" src="https://github.com/user-attachments/assets/cfa6bffa-6a6e-4714-8ca1-3348e60bb442" />
+
+<img width="900" alt="image" src="https://github.com/user-attachments/assets/d4142f58-a017-418d-8bc4-cd870c2bf781" />
 
 ### 2. Transactions
+
+<img width="900" alt="The ledger: accounts, monthly in and out, and spending by category" src="assets/screenshots/ledger.png" />
 
 <img width="900" alt="The transactions table with categories, filters and vendor rules" src="assets/screenshots/transactions.png" />
 
